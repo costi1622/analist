@@ -426,6 +426,11 @@ export const de = n => { const a = Math.floor(Math.abs(n)), k = a % 100; return 
 export const fmt = x => (x == null ? '–' : (Math.round(x * 10) / 10).toString().replace('.', ',').replace('-', '−'));
 const LUNI = ['ian.', 'feb.', 'mar.', 'apr.', 'mai', 'iun.', 'iul.', 'aug.', 'sept.', 'oct.', 'nov.', 'dec.'];
 export const dataRo = iso => { const [, m, d] = iso.split('-').map(Number); return `${d} ${LUNI[m - 1]}`; };
+const CALENDAR_RO = new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Bucharest', year:'numeric', month:'2-digit', day:'2-digit'});
+export function ziBucuresti(d = new Date()) {
+  const p = Object.fromEntries(CALENDAR_RO.formatToParts(d).map(x=>[x.type,x.value]));
+  return [p.year,p.month,p.day].join('-');
+}
 
 // v0.45: datoriile (datorie totală / capital propriu, Finnhub). Băncile și asigurătorii lucrează normal cu datorii mari: nu se aplică.
 export const DATORII_MARI = 2.5;
@@ -643,8 +648,9 @@ export function luniPanaLaTinta(totalETF, total, profil = PROFIL, suma = profil.
 }
 
 // ---------- Avertizări pe tot portofoliul ----------
-export function avertizariPortofoliu(comb, profil = PROFIL) {
+export function avertizariPortofoliu(comb, profil = PROFIL, {faraSuma = false} = {}) {
   const out = [];
+  if (comb.total <= 0) return out;
   for (const [t, p] of Object.entries(comb.teme)) {
     if (t !== 'Altele' && t !== TEMA_ETF && p > profil.maxTema) out.push(`Sectorul „${t}” are ${fmt(p)}% din portofoliu, peste plafonul de ${profil.maxTema}%. Dacă sectorul scade, scad aproape toate pozițiile odată.`);
   }
@@ -656,7 +662,7 @@ export function avertizariPortofoliu(comb, profil = PROFIL) {
   if (etfP < profil.tintaETF - 5) {
     const luni = luniPanaLaTinta(etf, comb.total, profil);
     out.push(luni == null ? `ETF-ul global are ${fmt(etfP)}% din portofoliu, ținta ta e ${profil.tintaETF}%. Cu acțiuni în portofoliu, ținta de 100% se atinge doar vânzându-le; depunerile doar te apropie de ea.`
-      : `ETF-ul global are ${fmt(etfP)}% din portofoliu, ținta e ${profil.tintaETF}%. Dacă toate depunerile merg acolo, ajungi la țintă în aproximativ ${luni} ${de(luni)}${luni === 1 ? 'lună' : 'luni'}, cu ${profil.contributieTipica} ${de(profil.contributieTipica)}lei pe lună, fără să vinzi nimic.`);
+      : `ETF-ul global are ${fmt(etfP)}% din portofoliu, ținta e ${profil.tintaETF}%. Dacă toate depunerile merg acolo, ajungi la țintă în aproximativ ${luni} ${de(luni)}${luni === 1 ? 'lună' : 'luni'}${faraSuma ? '' : `, cu ${profil.contributieTipica} ${de(profil.contributieTipica)}lei pe lună`}, fără să vinzi nimic.`);
   }
   return out;
 }

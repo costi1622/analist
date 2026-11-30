@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.67.0';
+const APP_VER = '0.67.1';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -230,7 +230,9 @@ async function perecheRaport(){
   const spki = b64e(await crypto.subtle.exportKey('spki', kp.publicKey));
   return { priv: await crypto.subtle.exportKey('jwk', kp.privateKey), pub: `-----BEGIN PUBLIC KEY-----\n${spki.match(/.{1,64}/g).join('\n')}\n-----END PUBLIC KEY-----` };
 }
+let RAP_STARE = '';
 function blocheaza(){
+  RAP_STARE = '';
   if (SESIUNE()) { document.body.classList.add('ascuns'); location.reload(); return; } // sesiunea fără urme: se închide de tot, nu rămâne nimic
   vBlocat.incercat = false; SYNC_AMP = null; SYNC_JA = null; clearTimeout(SYNC_T); V=null; VK=null; MK=null; DK=null; PRIV=null; J=[]; SNAP=null; RAP=null; INTRA=null; IST=null; STARE=null; NOTIF=null;
   ['sheet','sheet2'].forEach(id=>$(id).classList.remove('on')); ['veil','veil2'].forEach(id=>$(id).classList.remove('on')); document.documentElement.classList.remove('blocat'); ED = null;
@@ -466,22 +468,41 @@ async function gh(path, opt={}) {
 // Fișierele din repo, păstrate local cu ETag: dacă nu s-au schimbat, GitHub răspunde 304 și nu se descarcă nimic.
 let FIS = {}; try { FIS = JSON.parse(LS.getItem(KEY+'_files')||'{}'); } catch(e){ FIS={}; }
 const saveFIS = () => { try { LS.setItem(KEY+'_files', JSON.stringify(FIS)); } catch(e){} };
-async function fisier(path){
+const FIS_RAPORT = 'rapoarte/ultimul.enc';
+async function citesteFisier(path){
   const c = FIS[path], r = await gh('/contents/'+path, {raw:true, optional:true, etag:c?.etag||''});
-  if (r===null) { delete FIS[path]; return {text:null, schimbat:!!c}; }
-  if (r.neschimbat) return {text:c.text, schimbat:false};
-  FIS[path] = {etag:r.etag, text:r.text}; return {text:r.text, schimbat:true};
+  if (r===null) return {text:null, schimbat:!!c};
+  if (r.neschimbat) {
+    if (!c) throw new Error('Fișierul nu este disponibil în cache.');
+    return {...c, schimbat:false};
+  }
+  return {etag:r.etag, text:r.text, schimbat:true};
+}
+function retineFisier(path, r){
+  if (!r.schimbat) return;
+  if (r.text === null) delete FIS[path]; else FIS[path] = {etag:r.etag, text:r.text};
+}
+async function fisier(path){
+  const sesiune = V, repo = S.repo, r = await citesteFisier(path);
+  if (V === sesiune && S.repo === repo) retineFisier(path, r);
+  return r;
 }
 const J_ = t => { try { return t ? JSON.parse(t) : null; } catch(e){ return null; } };
 // Fișierele din repo sunt criptate; se decriptează doar în memorie, cât timp aplicația e deblocată.
-async function dinCache(){
+async function dinCache(raportCitit){
   if (!DK) return;
-  // totul în paralel: motorul și cele patru fișiere criptate (înainte: unul după altul)
+  const sesiune = V, repo = S.repo;
   const d = async f => { try { return J_(await decDate(FIS[f]?.text)); } catch(e) { return null; } };
-  [, SNAP, INTRA, IST, RAP, NOTIF] = await Promise.all([motor().catch(()=>null), d('date/snapshot.enc'), d('date/intraday.enc'), d('date/istoric.enc'), decRaport(FIS['rapoarte/ultimul.enc']?.text).catch(()=>null), d('date/notificari.enc'), citestePrimite()]);
+  const [, snap, intra, ist, rap, notif, utilizator] = await Promise.all([
+    motor().catch(()=>null), d('date/snapshot.enc'), d('date/intraday.enc'), d('date/istoric.enc'),
+    raportCitit === undefined ? decRaport(FIS[FIS_RAPORT]?.text).catch(()=>null) : raportCitit,
+    d('date/notificari.enc'), d('date/utilizator.enc'), citestePrimite()
+  ]);
+  if (V !== sesiune || S.repo !== repo) return;
+  [SNAP, INTRA, IST, RAP, NOTIF] = [snap, intra, ist, rap?.trim() ? rap : null, notif];
   STARE = J_(FIS['date/stare.json']?.text);
   if (!SYNC_AMP) syncInit();
-  try { const u = J_(await decDate(FIS['date/utilizator.enc']?.text)); if (u) syncAplica(u); } catch(e) {}
+  try { if (utilizator) syncAplica(utilizator); } catch(e) {}
   aplicaProfil(); pregatesteCulori(); setTimeout(pazaAuto, 0);
 }
 // ===== Motorul (exact același cod care rulează în GitHub Actions) și profilul tău =====
@@ -495,7 +516,7 @@ function profilUser(){
 // Recalculează țintele, semnalele, planul și avertizările după profil (orizont + sumă), direct pe telefon.
 function aplicaProfil(u){
   if (SNAP?.pozitii) SNAP.pozitii = SNAP.pozitii.filter(p => !p.virtual); // pozițiile reale; ETF-urile alese stau separat
-  if (!M || !SNAP?.pozitii?.length) return;
+  if (!M || !Array.isArray(SNAP?.pozitii)) return;
   u = u || ED || profilUser();
   const azi = SNAP.azi || new Date().toISOString().slice(0,10), pr = M.derivaProfil(u, azi);
   // Planul vede și ETF-urile alese de tine, încă necumpărate (valoare 0), ca să le poată da bani.
@@ -564,44 +585,85 @@ function varstaDate(){ const g = intraValid() ? INTRA.generat : SNAP?.generat; r
 // „Actualizează”: aduce ce a scris analiza din GitHub; dacă nu e nimic nou, iar bursa e deschisă și prețurile au peste 20 de minute,
 // cere chiar acum o analiză scurtă (prețurile de acum, ~40 de secunde). Seara și în weekend, spune de când sunt datele.
 async function actualizeaza(){
-  if (RULEAZA || !live()) { reincarca(true); return; }
-  const nou = await reincarca(false);
-  if (nou) { toast('Actualizat.'); return; }
-  if (OFFLINE) return;
+  if (RULEAZA || !live()) { await reincarca(true); return; }
+  const r = await reincarca();
+  if (!r || OFFLINE) return;
   if (SNAP?.incomplet) { toast('Un broker este indisponibil. Sunt afișate ultimele date complete.'); return; }
+  const mesaj = mesajActualizare(r);
+  if (mesaj) { toast(mesaj); return; }
   const v = varstaDate();
-  if (bursaDeschisa() && v > 20*60e3 && !S.kill && !ePCcitire()) { ruleaza(false, true); return; }
+  if (!RULEAZA && bursaDeschisa() && v > 20*60e3 && !S.kill && !ePCcitire()) { ruleaza(false, true); return; }
   toast(v < 20*60e3 ? `Datele sunt de acum ${Math.max(1, Math.round(v/60e3))} min. Nimic nou.` : bursaDeschisa() ? 'Nimic nou.' : 'Bursa e închisă. Datele sunt de la ultima analiză.');
 }
-async function reincarca(manual) {
+function mesajActualizare(r){
+  if (SNAP?.incomplet) return 'Un broker este indisponibil. Sunt afișate ultimele date complete.';
+  if (r.portofoliu) return 'Actualizat.';
+  if (r.raport) return 'Raportul de dimineață a fost actualizat.';
+  if (RAP_STARE) return RAP_STARE;
+  if (r.altele) return 'Datele au fost actualizate.';
+  return '';
+}
+let REINCARCARE = null;
+async function reincarca(manual){
+  if (!REINCARCARE || REINCARCARE.sesiune !== V || REINCARCARE.repo !== S.repo) {
+    const cerere = {sesiune:V, repo:S.repo};
+    REINCARCARE = cerere;
+    cerere.promisiune = reincarcaDate(cerere).finally(()=>{
+      if (REINCARCARE === cerere) { REINCARCARE = null; $('bref').classList.remove('spin'); }
+    });
+  }
+  const r = await REINCARCARE.promisiune;
+  if (manual === true && r && !OFFLINE) toast(mesajActualizare(r) || 'Nimic nou de la ultima verificare.');
+  return r;
+}
+async function reincarcaDate({sesiune, repo}){
   if (are_seif() && !V) { LOADED=true; stare(); render(); return; } // blocat: nimic de încărcat
+  const curent = () => V === sesiune && S.repo === repo, eraOffline = OFFLINE;
   $('bref').classList.add('spin'); OFFLINE=false;
   try {
     if (live()) {
-      const principal = 'date/snapshot.enc', vechi = FIS[principal];
-      const rez = await Promise.all([principal,'rapoarte/ultimul.enc','date/intraday.enc','date/istoric.enc','date/notificari.enc','date/utilizator.enc','date/stare.json'].map(f=>fisier(f).catch(e=>{
-        if (f === principal || f === 'date/stare.json') return {eroare:e};
-        return {text:FIS[f]?.text||null, schimbat:false};
-      })));
-      const problema = rez[0].eroare || rez[6].eroare || (vechi && !rez[0].text && new Error('Datele portofoliului lipsesc din GitHub.'));
-      const portofoliuNou = !!rez[0].text && (rez[0].schimbat || !SNAP);
-      const date = portofoliuNou ? await decDate(rez[0].text).then(J_).catch(() => null) : null;
-      if (problema || (portofoliuNou && !Array.isArray(date?.pozitii))) {
-        if (vechi) FIS[principal] = vechi; else delete FIS[principal];
-        throw problema || new Error('Datele portofoliului nu pot fi citite.');
+      const principal = 'date/snapshot.enc';
+      const fisiere = [principal,FIS_RAPORT,'date/intraday.enc','date/istoric.enc','date/notificari.enc','date/utilizator.enc','date/stare.json'];
+      const rez = await Promise.all(fisiere.map(f=>citesteFisier(f).catch(eroare=>({eroare}))));
+      if (!curent()) return;
+      const [portofoliu, raportNou] = rez;
+      const problema = portofoliu.eroare || rez.at(-1).eroare || (FIS[principal] && !portofoliu.text && new Error('Datele portofoliului lipsesc din GitHub.'));
+      if (problema) throw problema;
+      const portofoliuNou = !!portofoliu.text && (portofoliu.schimbat || !SNAP);
+      const date = portofoliuNou ? await decDate(portofoliu.text).then(J_).catch(()=>null) : null;
+      if (portofoliuNou && !Array.isArray(date?.pozitii)) throw new Error('Datele portofoliului nu pot fi citite.');
+      let rap = RAP, eroareRaport = '', raportAcceptat = false;
+      if (raportNou.eroare) eroareRaport = 'Raportul nu a putut fi descărcat.';
+      else if (!raportNou.text && FIS[FIS_RAPORT]) eroareRaport = 'Raportul nu mai este disponibil în repo.';
+      else if (raportNou.text && (raportNou.schimbat || !rap)) {
+        const citit = await decRaport(raportNou.text).catch(()=>null);
+        if (citit?.trim()) { rap = citit; raportAcceptat = raportNou.schimbat; }
+        else eroareRaport = 'Raportul nu poate fi decriptat sau este gol.';
       }
-      const schimbat = rez.some(x=>x.schimbat) || !SNAP;
-      saveFIS(); await dinCache(); ULTIM=Date.now(); verificaCod().catch(()=>{}); versiuneSite().then(v=>{ if (v && analizaNoua() && VIEW==='azi') render(); }).catch(()=>{});
-      if (manual === true) toast(portofoliuNou && !SNAP?.incomplet ? 'Actualizat.' : SNAP?.incomplet ? 'Un broker este indisponibil. Sunt afișate ultimele date complete.' : 'Nimic nou de la ultima verificare.');
-      $('bref').classList.remove('spin'); LOADED=true; stare(); if (schimbat) ANIM=true; if (schimbat || manual) render(); ancora(); setTimeout(verificaAbonament, 3000); return portofoliuNou && !SNAP?.incomplet;
+      if (!curent()) return;
+      const stareRaportSchimbata = RAP_STARE !== eroareRaport;
+      RAP_STARE = eroareRaport;
+      fisiere.forEach((f,i)=>{ if (!rez[i].eroare && (f !== FIS_RAPORT || !eroareRaport)) retineFisier(f, rez[i]); });
+      saveFIS(); await dinCache(rap);
+      if (!curent()) return;
+      ULTIM=Date.now(); verificaCod().catch(()=>{}); versiuneSite().then(v=>{ if (curent() && v && analizaNoua() && VIEW==='azi') render(); }).catch(()=>{});
+      const altele = rez.slice(2).some(x=>x.schimbat);
+      const schimbat = portofoliuNou || raportAcceptat || stareRaportSchimbata || altele || eraOffline || !LOADED;
+      LOADED=true; stare(); if (schimbat) { ANIM=true; render(); }
+      if (raportAcceptat || stareRaportSchimbata) actualizeazaFoaieRaport();
+      ancora(); setTimeout(verificaAbonament, 3000);
+      return {portofoliu:portofoliuNou, raport:raportAcceptat, altele};
     }
     // neconectat: nu există date de arătat, doar ecranul Pornire
-    SNAP = null; IST = null; RAP = null; INTRA = null;
+    SNAP = null; IST = null; RAP = null; INTRA = null; RAP_STARE = '';
   } catch(e) {
-    if (live() && FIS['date/snapshot.enc']) { await dinCache(); OFFLINE=true; toast(navigator.onLine ? e.message + ' Sunt afișate ultimele date salvate.' :'Fără conexiune: arăt ultimele date salvate.'); }
-    else { if (!navigator.onLine) OFFLINE=true; $('bref').classList.remove('spin'); LOADED=true; stare(); render(); if (!OFFLINE) toast(e.message); return; }
+    if (!curent()) return;
+    if (live() && FIS['date/snapshot.enc']) {
+      await dinCache(); if (!curent()) return;
+      OFFLINE=true; toast(navigator.onLine ? e.message + ' Sunt afișate ultimele date salvate.' :'Fără conexiune: arăt ultimele date salvate.');
+    } else { OFFLINE = !navigator.onLine; if (!OFFLINE) toast(e.message); }
   }
-  $('bref').classList.remove('spin'); LOADED=true; stare(); render(); ancora(); setTimeout(verificaAbonament, 3000);
+  LOADED=true; stare(); render(); ancora(); setTimeout(verificaAbonament, 3000);
 }
 addEventListener('offline',()=>{ if (!live()) return; OFFLINE=true; stare(); render(); });
 addEventListener('online',()=>{ if (live()) reincarca(); });
@@ -800,7 +862,7 @@ function render(){
 const skeleton = () => `<div class="skg" role="status" aria-label="Se încarcă datele"><div class="skc skh"><i class="skl" style="width:40%"></i><i class="skl big" style="width:62%"></i><i class="skl" style="width:100%;height:72px"></i><span class="skp" style="--d:0ms;--x:78%;--y:22%;--s:18px"></span><span class="skp" style="--d:220ms;--x:90%;--y:46%;--s:10px"></span><span class="skp" style="--d:420ms;--x:66%;--y:12%;--s:7px"></span></div>
   <div class="skc"><i class="skl" style="width:30%"></i><i class="skl" style="width:84%"></i></div>
   ${[0,1,2,3,4].map(k=>`<div class="skc skr"><span class="skp in" style="--d:${300+k*140}ms"></span><div style="flex:1"><i class="skl" style="width:${[46,38,52,34,44][k]}%"></i><i class="skl" style="width:${[28,34,24,30,26][k]}%"></i></div></div>`).join('')}</div>`;
-const intraValid = () => INTRA && SNAP && INTRA.generat > SNAP.generat && INTRA.generat.slice(0,10) === new Date().toISOString().slice(0,10);
+const intraValid = () => INTRA && SNAP && INTRA.generat > SNAP.generat && Number.isFinite(Date.parse(INTRA.generat)) && ziBucuresti(new Date(INTRA.generat)) === ziBucuresti();
 function countUp(){
   document.querySelectorAll('[data-count]').forEach(el=>{
     const to=+el.dataset.count; if (!ANIM || matchMedia('(prefers-reduced-motion: reduce)').matches) return; ANIM=false;
@@ -903,7 +965,7 @@ function evolutieCont(C){
   return { x:e.d.slice(k), v:v.slice(k), b, per };
 }
 function graficCont(C, ist){
-  const ev = evolutieCont(C);
+  const ev = !SNAP.golConfirmat && evolutieCont(C);
   if (!ev) return C==='toate'&&ist.length>5 ? `<div style="margin-top:16px">${lineChart({series:[SERIE_TU(ist.map(x=>x.totalRON),'Valoarea ta'),SERIE_VWCE(ist.map(x=>x.bench),'Totul în VWCE')],x:ist.map(x=>x.azi),area:1,privat:1,erou:1,fmt:x=>nf(x,0)+' lei',aria:'Valoarea ta față de VWCE'})}</div>` : '';
   const nume = C==='toate' ? 'ambele conturi' : C, dif = ev.b?.at(-1)!=null ? ev.v.at(-1)-ev.b.at(-1) : null;
   return `<div class="perioade" data-noswipe>${incepator()?`<span class="sub">${esc(ev.per[2]||'')}</span>`:`<div class="pseg" role="group" aria-label="Perioada graficului">${PERIOADE.map(([k,,t])=>`<button class="${ev.per[0]===k?'on':''}" aria-label="${t}" aria-pressed="${ev.per[0]===k}" data-c="${A('setPerioada',k)}">${k}</button>`).join('')}</div>`}
@@ -1095,7 +1157,6 @@ async function versiuneSite(fortat){
   return VSITE;
 }
 const analizaNoua = () => !!(VSITE?.versiune && SNAP?.versiune && maiMica(SNAP.versiune, VSITE.versiune));
-const sursaApp = () => location.origin + location.pathname.replace(/[^/]*$/, '');
 function bandaAnaliza(){
   if (!analizaVeche() && !analizaNoua()) return '';
   if (!ePCcitire()) { const v = VSITE?.versiune || MIN_ANALIZA;
@@ -1524,7 +1585,7 @@ function bulinaNout(){
 function actiuneNout(x){
   const a = String(x.ancora || ''), m = a.match(/^#s=([A-Z0-9.]{1,12})$/);
   if (m && SNAP?.pozitii?.some(p => p.symbol === m[1])) return [`Deschide ${m[1]}`, ['deschideDinNout', a]];
-  return ({ '#plan':['Vezi planul lunii',['deschideDinNout','#plan']], '#raport': RAP ? ['Citește raportul',['deschideDinNout','#raport']] : null,
+  return ({ '#plan':['Vezi planul lunii',['deschideDinNout','#plan']], '#raport':['Deschide raportul',['deschideDinNout','#raport']],
     '#securitate':['Vezi paza tranzacțiilor',['deschideDinNout','#securitate']], '#setari':['Deschide Setări',['deschideDinNout','#setari']] })[a] || null;
 }
 function deschideDinNout(a){ if (typeof a === 'string' && /^#[A-Za-z0-9=._-]{1,30}$/.test(a)) ancora(a.slice(1)); }
@@ -1582,8 +1643,18 @@ function intraNoutati(){
   const ult = listaNout()[0]?.cand; if (ult && ult > (S.notifVazut || '')) { S.notifVazut = ult; save(); }
   bulinaNout();
 }
-function deschideNotif(id){
-  NOUT_SEL = typeof id === 'string' && /^[A-Za-z0-9_-]{12}$/.test(id) ? id : null; S.notifFiltru = 'toate';
+async function deschideNotif(id){
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{12}$/.test(id)) return;
+  const sesiune = V, repo = S.repo;
+  let noutate = listaNout().find(x=>x.id===id);
+  if (!noutate) {
+    await reincarca();
+    if (V !== sesiune || S.repo !== repo) return;
+    noutate = listaNout().find(x=>x.id===id);
+  }
+  if (noutate?.tip === 'raport') { ancora('raport'); return; }
+  if (!noutate) toast('Notificarea nu este încă disponibilă.');
+  NOUT_SEL = id; S.notifFiltru = 'toate';
   if (VIEW === 'noutati') render(); else go('noutati');
   setTimeout(() => { const e = NOUT_SEL && $('n-' + NOUT_SEL); if (e) e.scrollIntoView({ block:'center', behavior:'smooth' }); setTimeout(() => { NOUT_SEL = null; e?.classList.remove('sel'); }, 2600); }, 450);
 }
@@ -1791,22 +1862,40 @@ function montaGrafice(){
     if (o.series.length > 2) ro.classList.add('multe');
     const citire = i => ro.innerHTML = `<span class="d">${o.x?esc(fX(o.x[i])):''}</span>`+o.series.map(se=>`<span class="v"><span class="k"><i class="${se.dash?'d':''}" style="color:var(${se.color});background:var(${se.color})"></i>${esc(se.short||se.name)}</span><b>${esc(fV(se.v[i]))}</b></span>`).join('');
     citire(n-1);
-    const show=ev=>{
-      const r=svg.getBoundingClientRect(), cx=((ev.touches?ev.touches[0].clientX:ev.clientX)-r.left)*W/r.width;
-      const i=Math.max(0,Math.min(n-1,Math.round((cx-pl)/(W-pl-pr)*(n-1)))), x=X(i);
+    let punct = n-1;
+    const selecteaza = (i, tactil) => {
+      punct = i;
+      const x = X(i);
       svg.querySelector('.xh').setAttribute('x1',x); svg.querySelector('.xh').setAttribute('x2',x); svg.querySelector('.xh').setAttribute('opacity','.45');
       o.series.forEach((se,k)=>{ const c=svg.querySelector('.xd'+k); if(se.v[i]==null){c.setAttribute('opacity','0');return;} c.setAttribute('cx',x); c.setAttribute('cy',Y(se.v[i])); c.setAttribute('opacity','1'); });
-      citire(i); ro.classList.add('act'); eroulCiteste(i);
+      citire(i); ro.classList.add('act'); eroulCiteste(i, tactil);
+    };
+    const show=ev=>{
+      const r=svg.getBoundingClientRect(), cx=((ev.touches?ev.touches[0].clientX:ev.clientX)-r.left)*W/r.width;
+      selecteaza(Math.max(0,Math.min(n-1,Math.round((cx-pl)/(W-pl-pr)*(n-1)))), true);
     };
     // v0.57: cât tragi pe grafic, cifra mare din cartonaș arată ziua de sub deget (cu un tic scurt la fiecare zi); la ridicarea degetului revine la azi
     const hero = o.erou && el.closest('.erou')?.querySelector('.hero'); let hOrig = null, hI = -1;
-    const eroulCiteste = i => { if (!hero || i===hI) return; const v=o.series[0].v[i]; if (v==null) return;
+    const eroulCiteste = (i, tactil) => { if (!hero || i===hI) return; const v=o.series[0].v[i]; if (v==null) return;
       if (hOrig==null) { hOrig = hero.innerHTML; hero.classList.add('scrub'); }
       const u = hero.querySelector(':scope>small')?.textContent || '';
       hero.innerHTML = `${S.privat&&o.privat?'•••••':nf(v)}<small>${esc(u)}</small><small class="hzi">${o.x?esc(fX(o.x[i])):''}</small>`;
-      if (hI>=0) { try { navigator.vibrate?.(3); } catch(e){} } hI=i; };
+      if (tactil && hI>=0) { try { navigator.vibrate?.(3); } catch(e){} } hI=i; };
     const eroulRevine = () => { if (hOrig==null || !hero) return; hero.innerHTML = hOrig; hero.classList.remove('scrub'); hOrig=null; hI=-1; };
-    const hide=()=>{ citire(n-1); ro.classList.remove('act'); svg.querySelector('.xh').setAttribute('opacity','0'); o.series.forEach((_,k)=>svg.querySelector('.xd'+k).setAttribute('opacity','0')); eroulRevine(); };
+    const hide=()=>{ punct=n-1; citire(punct); ro.classList.remove('act'); svg.querySelector('.xh').setAttribute('opacity','0'); o.series.forEach((_,k)=>svg.querySelector('.xd'+k).setAttribute('opacity','0')); eroulRevine(); };
+    if (n > 1) {
+      el.tabIndex = 0;
+      el.setAttribute('role','group');
+      el.setAttribute('aria-label', (o.aria || 'Grafic') + '. Folosește săgețile stânga și dreapta pentru a citi valorile.');
+      el.addEventListener('focus',()=>selecteaza(punct, false));
+      el.addEventListener('blur',hide);
+      el.addEventListener('keydown',e=>{
+        const urmator = {ArrowLeft:punct-1, ArrowRight:punct+1, Home:0, End:n-1}[e.key];
+        if (!Number.isInteger(urmator)) return;
+        e.preventDefault();
+        selecteaza(Math.max(0,Math.min(n-1,urmator)), false);
+      });
+    }
     svg.addEventListener('pointermove',show); svg.addEventListener('pointerdown',show); svg.addEventListener('pointerleave',hide);
     svg.addEventListener('pointerup',eroulRevine); svg.addEventListener('pointercancel',eroulRevine);
     svg.addEventListener('touchmove',show,{passive:true}); svg.addEventListener('touchend',()=>{ eroulRevine(); setTimeout(hide,1400); });
@@ -1816,27 +1905,59 @@ function montaGrafice(){
 const wbar = p => `<div class="wb" title="pondere ${nf(p.pondere,1)}%, țintă ${nf(p.tinta,1)}%"><i class="${sem(p)==='uita'&&p.pondere>p.tinta?'over':''}" style="width:${Math.min(p.pondere/Math.max(p.tinta*1.6,p.pondere)*100,100)}%"></i><b style="left:${Math.min(p.tinta/Math.max(p.tinta*1.6,p.pondere)*100,100)}%"></b></div>`;
 
 // ===== Luna ta: cumpărări văzute în cont + bifa locală =====
-const LUNA = () => new Date().toISOString().slice(0,7);
+const CALENDAR_RO = new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Bucharest', year:'numeric', month:'2-digit', day:'2-digit'});
+function ziBucuresti(d = new Date()){
+  const p = Object.fromEntries(CALENDAR_RO.formatToParts(d).map(x=>[x.type,x.value]));
+  return [p.year,p.month,p.day].join('-');
+}
+const LUNA = () => ziBucuresti().slice(0,7);
 const cumparari = () => (SNAP?.operatiuni||[]).filter(o=>o.tip==='cumparare');
 const investitLuna = (l=LUNA()) => cumparari().filter(o=>o.data.slice(0,7)===l).reduce((a,o)=>a+o.lei,0);
-const lunaFacuta = (l=LUNA()) => investitLuna(l) > 0 || (S.luniFacute||[]).includes(l) || S.planFacut===l;
+const lunaBifata = l => (S.luniFacute||[]).includes(l) || S.planFacut===l;
+function progresPlanLunar(plan = SNAP?.planuri?.[sumaPlan()] || []){
+  const l = LUNA(), cumparate = new Map();
+  const cheie = o => JSON.stringify([o.broker,o.symbol]);
+  for (const o of cumparari()) {
+    if (o.data.slice(0,7) !== l || !(o.lei > 0)) continue;
+    const k = cheie(o);
+    cumparate.set(k, (cumparate.get(k)||0) + Math.round(o.lei*100));
+  }
+  let confirmat = 0;
+  const ramas = [];
+  for (const p of plan) {
+    const k = cheie(p), suma = Math.round(p.suma*100), platit = Math.min(suma,cumparate.get(k)||0);
+    confirmat += platit;
+    cumparate.set(k, (cumparate.get(k)||0) - platit);
+    if (platit < suma) ramas.push({...p,suma:(suma-platit)/100});
+  }
+  return {confirmat:confirmat/100, complet:plan.length>0 && ramas.length===0, ramas};
+}
+const lunaFacuta = () => lunaBifata(LUNA()) || progresPlanLunar().complet;
 function serieLuni(){ // câte luni la rând (până la luna curentă sau cea trecută) ai investit
-  // mijlocul lunii: pe 31 octombrie, „o lună înapoi” ar sări din 31 septembrie (care nu există) tot în octombrie; ziua 1 ar putea fi încă luna trecută în UTC
-  let n=0, d=new Date(); d.setDate(15); if (!lunaFacuta()) d.setMonth(d.getMonth()-1);
-  for (let i=0;i<120;i++) { const l=d.toISOString().slice(0,7); if(!lunaFacuta(l)) break; n++; d.setMonth(d.getMonth()-1); }
+  let n=0, d=new Date(LUNA()+'-15T00:00:00Z');
+  const investita = l => investitLuna(l)>0 || lunaBifata(l);
+  if (!investita(LUNA())) d.setUTCMonth(d.getUTCMonth()-1);
+  for (let i=0;i<120;i++) { if(!investita(d.toISOString().slice(0,7))) break; n++; d.setUTCMonth(d.getUTCMonth()-1); }
   return n;
 }
 // ===== Linkuri directe din notificări: #plan, #analiza, #setari, #s=SIMBOL =====
 // Aplicația blocată sau încă fără date: ancora așteaptă și se deschide imediat după deblocare (înainte se pierdea).
 let ANCORA_ASTEAPTA = '';
 function ancora(direct){
-  let h = typeof direct === 'string' ? direct : decodeURIComponent(location.hash.slice(1));
+  let h = direct;
+  if (typeof direct !== 'string') {
+    try { h = decodeURIComponent(location.hash.slice(1)); } catch(e) { h = ''; }
+  }
   if (typeof direct !== 'string' && location.hash) history.replaceState(null,'',location.pathname+location.search);
-  if (!h) { h = ANCORA_ASTEAPTA; ANCORA_ASTEAPTA = ''; } if (!h) return;
-  if (!SNAP && h!=='setari') { ANCORA_ASTEAPTA = h.slice(0, 40); return; }
+  if (!h) h = ANCORA_ASTEAPTA;
+  ANCORA_ASTEAPTA = ''; if (!h) return;
+  if (!SNAP && h!=='setari' && !(h==='raport' && V && LOADED)) { ANCORA_ASTEAPTA = h.slice(0, 40); return; }
   if (h.startsWith('n=')) { deschideNotif(h.slice(2)); return; }
   if (h.startsWith('s=')) { const sym=h.slice(2); if (/^[A-Z0-9.]{1,12}$/.test(sym) && SNAP.pozitii.some(p=>p.symbol===sym)) { go('azi'); setTimeout(()=>detaliu(sym),60); } else go('azi'); }
-  else if (h==='raport') { go('azi'); if (RAP) setTimeout(()=>raport(),60); }
+  else if (h==='raport') {
+    const sesiune = V, repo = S.repo; go('azi');
+    setTimeout(()=>{ if (V === sesiune && S.repo === repo) { raport(); reincarca(); } },60);
+  }
   else if (h==='securitate') { go('setari'); setTimeout(()=>pazaDetalii(),60); }
   else if (h==='verificare') { go('azi'); setTimeout(()=>verificare(),60); }
   else if (['plan','analiza','setari','azi','noutati','invata'].includes(h)) go(h);
@@ -1845,7 +1966,7 @@ addEventListener('hashchange', ancora);
 
 // ===== „Ce fac azi” =====
 function ceFac(){
-  const luna = new Date().toISOString().slice(0,7), azi = new Date().toISOString().slice(0,10);
+  const azi = ziBucuresti();
   const imp = (SNAP.schimbari||[]).filter(x=>x.important);
   if (imp.length) { const x=imp[0], p=SNAP.pozitii.find(y=>y.symbol===x.symbol);
     const op = x.eticheta==='Oportunitate';
@@ -1853,27 +1974,32 @@ function ceFac(){
       text:(op?p?.oportunitate:p?.atentie?.[0])||'', acts:[[`Vezi ${x.symbol}`,['detaliu',x.symbol]]], extra:imp.length-1}; }
   // oportunitate apărută în timpul zilei (verificarea din oră în oră)
   const opz = intraValid() ? INTRA.pozitii.find(x=>x.oportunitate && !SNAP.pozitii.find(p=>p.symbol===x.symbol)?.oportunitate) : null;
-  if (opz) return {k:'--opor', tag:'Oportunitate azi', titlu:`${opz.symbol} e mai ieftină azi`, text:opz.oportunitate+(!lunaFacuta()?' Dacă n-ai investit încă luna asta, poți cumpăra acum.':''), acts:[[`Vezi ${opz.symbol}`,['detaliu',opz.symbol]]]};
+  if (opz) return {k:'--opor', tag:'Oportunitate azi', titlu:`${opz.symbol} e mai ieftină azi`, text:opz.oportunitate+(!lunaFacuta()?' Verifică ce a rămas din planul lunii.':''), acts:[[`Vezi ${opz.symbol}`,['detaliu',opz.symbol]]]};
   const conf = (SNAP.operatiuniNoi||[]).filter(o=>o.tip==='cumparare');
   if (conf.length) return {k:'--pos', tag:'Din cont', titlu:`Cumpărare confirmată: ${conf.map(o=>`${S.privat?'•••':nf(o.lei,0)+' '+de(o.lei)+'lei'} în ${o.symbol}`).join(', ')}`,
     text:conf.map(o=>`${o.symbol}: ${nf(o.unitati,4)} unități${o.pret?` la aproximativ ${nf(o.pret)} ${o.moneda||''}`:''}, la ${o.broker}.`).join(' ')+' E notată în jurnal.', acts:[]};
-  const s = sumaPlan(), plan = SNAP.planuri?.[s];
-  if (!lunaFacuta() && plan?.length) return {k:'--acc', tag:'Luna asta', titlu: plan.length===1 ? `Investește ${s} ${de(s)}lei în ${plan[0].symbol}` : `Investește ${s} ${de(s)}lei: ${plan.map(l=>`${l.suma} în ${l.symbol}`).join(', ')}`,
-    text:`La ${plan[0].broker}${plan[0].orar?`, ${plan[0].orar.interval}`:''}. Luna se bifează singură a doua zi, când cumpărarea apare în cont.`, acts:[['Vezi detaliile',['go','plan']],['Am investit',['planFacut']]]};
+  const {ramas} = progresPlanLunar(), suma = ramas.reduce((a,p)=>a+Math.round(p.suma*100),0)/100;
+  if (!lunaBifata(LUNA()) && ramas.length) return {k:'--acc', tag:'Luna asta',
+    titlu: `Rămas din plan: ${lei(suma,0)}`,
+    text: ramas.map(p=>`${p.symbol} · ${lei(p.suma)} la ${p.broker}`).join(', ')+'.',
+    acts:[['Vezi detaliile',['go','plan']],['Am investit',['planFacut']]]};
   const op = SNAP.pozitii.find(p=>p.oportunitate);
   if (op) return {k:'--opor', tag:'Oportunitate', titlu:`${op.symbol} e mai ieftină decât de obicei`, text:op.oportunitate, acts:[[`Vezi ${op.symbol}`,['detaliu',op.symbol]]]};
   const rez = SNAP.pozitii.filter(p=>p.rezultate && (Date.parse(p.rezultate)-Date.parse(azi))/864e5 <= 2 && p.rezultate>=azi);
   if (rez.length) return {k:'--asteapta', tag:'Atenție', titlu:`Rezultate trimestriale: ${rez.map(p=>p.symbol).join(', ')}`, text:'Sunt posibile mișcări mari. Nu cumpăra înainte de rezultate.', acts:[]};
-  return {k:'--pos', tag:'Totul e pe plan', titlu:'Nimic de făcut azi', text:'Ai investit luna asta și nu există semnale noi. Următorul pas e depunerea de luna viitoare.', acts:[]};
+  return {k:'--pos', tag:'Totul e pe plan', titlu:'Nimic de făcut azi', text:lunaFacuta()?'Planul lunii este bifat și nu există semnale noi.':'Nu există cumpărări propuse sau semnale noi.', acts:[]};
 }
 // v0.57: „Am cumpărat” ștampilează bonurile și închide orbita lunii pe loc; confirmarea reală vine din cont a doua zi.
 // Bifa ține doar luna (nu simbolurile), ca înainte.
 let STAMPILA = false;
-function planFacut(){ vib();
-  const luna = new Date().toISOString().slice(0,7), s = sumaPlan();
-  for (const l of SNAP.planuri[s]) { const p=SNAP.pozitii.find(x=>x.symbol===l.symbol), e=SNAP.pozitii.find(x=>x.etf);
-    J.unshift({id:Date.now()+Math.random(),data:new Date().toISOString().slice(0,10),symbol:l.symbol,actiune:'cumparat',semnal:p?.semnal||'adauga',pret:p?.ind?.pret??null,pretETF:e?.ind?.pret??null,nota:`Planul lunii: ${l.suma} lei`}); }
-  saveJ(); S.planFacut=luna; S.luniFacute=[...new Set([...(S.luniFacute||[]),luna])].slice(-120); save(); STAMPILA = true; render(); STAMPILA = false; toast('Notat. Confirmarea din cont apare a doua zi.');
+function planFacut(){
+  if (!SNAP || lunaFacuta()) return;
+  const azi = ziBucuresti(), luna = azi.slice(0,7), {ramas} = progresPlanLunar();
+  if (!ramas.length) return;
+  vib();
+  for (const l of ramas) { const p=SNAP.pozitii.find(x=>x.symbol===l.symbol), e=SNAP.pozitii.find(x=>x.etf);
+    J.unshift({id:Date.now()+Math.random(),data:azi,symbol:l.symbol,actiune:'cumparat',semnal:p?.semnal||'adauga',pret:p?.ind?.pret??null,pretETF:e?.ind?.pret??null,nota:`Planul lunii: ${l.suma} lei`}); }
+  saveJ(); S.planFacut=luna; S.luniFacute=[...new Set([...(S.luniFacute||[]),luna])].slice(-120); save(); STAMPILA = true; render(); STAMPILA = false; toast('Plan bifat. Confirmarea apare după ce brokerul raportează cumpărările.');
 }
 
 // ===== Ora surselor + verificarea sumelor =====
@@ -2259,16 +2385,17 @@ const avatar = (p, m) => { const l=sigla(p), t=esc(p.symbol.replace(/\..*$/,'').
   // v0.54: fără siglă, avatarul arată iconița sectorului în culoarea lui (simbolul e oricum scris lângă)
   return l ? `<span class="av img${l4}${m?' '+m:''}" style="--c:${cl?cl.c:si.c}"><img src="${l}" alt="" loading="lazy" decoding="async" data-t="${t}" data-ico="${si.ico}" data-er="${A('avErr','$el')}"></span>` : `<span class="av sic2${m?' '+m:''}${p.virtual?' vt':''}" style="--c:${si.c}" role="img" aria-label="${t}">${ic(si.ico)}</span>`; };
 function inelLuna(mic){
-  const tinta = sumaPlan(), inv = investitLuna(), facut = lunaFacuta(), k = facut ? 1 : Math.min(inv/tinta,1), n = serieLuni();
+  const tinta = sumaPlan(), inv = investitLuna(), progres = progresPlanLunar(), facut = progres.complet || lunaBifata(LUNA());
+  const k = facut ? 1 : tinta>0 ? Math.min(progres.confirmat/tinta,1) : 0, n = serieLuni();
   const R=mic?13:18, W=mic?34:46, C=2*Math.PI*R, c=W/2;
   const ring = `<svg width="${W}" height="${W}" viewBox="0 0 ${W} ${W}" aria-hidden="true" style="flex:none"><circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="var(--panel2)" stroke-width="${mic?4:5}"/>
     <circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="var(${facut?'--pos':'--acc'})" stroke-width="${mic?4:5}" stroke-linecap="round" stroke-dasharray="${(C*k).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 ${c} ${c})"/>
     ${facut?`<path d="M${c-6} ${c+.5}l4 4 7.5-8" fill="none" stroke="var(--pos)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><g class="orbg" style="transform-origin:${c}px ${c}px"><circle class="orb" cx="${c}" cy="${c-R}" r="${mic?3:3.6}" fill="var(--pos)"/></g>`:''}</svg>`;
   // v0.54: prima dată când vezi luna închisă, planeta face o tură pe orbită și telefonul vibrează scurt
-  const luna = new Date().toISOString().slice(0,7), prima = facut && S.orbitaLuna !== luna && SNAP?.generat;
+  const luna = LUNA(), prima = facut && S.orbitaLuna !== luna && SNAP?.generat;
   if (prima) { S.orbitaLuna = luna; save(); setTimeout(()=>{ try { navigator.vibrate?.([12,60,24]); } catch(e){} }, 900); }
   const txt = `<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:var(--t2)">${facut?'Ai investit luna asta':'De investit luna asta'}</div>
-      <div class="sub num">${inv>0?`Confirmat din cont: ${S.privat?'•••':nf(inv,0)} lei`:facut?'Bifat manual':`Planul lunii: ${tinta} lei`}${n>1?` · <b class="ink2">${n} ${de(n)}luni la rând</b>`:''}</div></div>`;
+      <div class="sub num">${progres.complet?`Confirmat din cont: ${lei(progres.confirmat,0)}`:facut?'Bifat manual':inv>0?`Investit în cont: ${lei(inv,0)}`:`Planul lunii: ${lei(tinta,0)}`}${n>1?` · <b class="ink2">${n} ${de(n)}luni la rând</b>`:''}</div></div>`;
   return mic ? `<div class="hfoot ${facut?'inchisa':''} ${prima?'prima':''}" data-c="${A('go','plan')}">${ring}${txt}<span class="ch">${ic('chev')}</span></div>` : `<div class="card inel ${prima||STAMPILA?'prima':''}" style="display:flex;align-items:center;gap:16px;padding:12px 16px">${ring}${txt}</div>`;
 }
 const TODO_IC = {'--opor':'stea','--verifica':'alerta','--pos':'scut','--acc':'portofel','--asteapta':'calendar'};
@@ -2280,8 +2407,7 @@ function vAzi(){
     azi:(a,b)=>((MISC(b) ?? -1e9)-(MISC(a) ?? -1e9))};
   const poz = [...VC.poz].sort(SORT[S.sort]||SORT.semnal);
   const zi = ziua(VC.poz), tzi = VC.poz.reduce((a,p)=>a+p.valueRON*(miscare(p)?.f||1),0), ziP = tzi-zi ? zi/(tzi-zi)*100 : 0, t = tr(ziP, 0.15);
-  const c = ceFac(), ist = (IST||[]).filter(x=>x.totalRON).slice(-60);
-  const tIst = ist.length>5 ? tr((ist.at(-1).totalRON/ist[0].totalRON-1)*100, 0.5) : 'flat';
+  const c = ceFac(), ist = (IST||[]).filter(x=>Number.isFinite(x.totalRON)).slice(-60);
   let h = '';
   h += pazaBanner() + bandaToken() + bandaAnaliza() + bandaPush();
   // v0.49: cât rulează, progresul e doar în antet. Banda apare numai dacă durează peste un minut.
@@ -2295,7 +2421,7 @@ function vAzi(){
     <div class="hero num big">${S.privat?'•••••':odo(nf(VC.total))}<small>lei</small></div>
     ${VC.usd?`<div class="sub num" style="margin-top:8px">În dolari, ca în aplicația eToro: <b class="ink2">$${S.privat?'•••':nf(VC.usd.v)}</b> · <span class="${cls(VC.usd.v-VC.usd.c)}">${S.privat?'•••':(VC.usd.v-VC.usd.c>=0?'+':'−')+'$'+nf(Math.abs(VC.usd.v-VC.usd.c))}</span></div>`:''}
     ${C==='eToro'?costEtoroHTML():''}
-    ${C!=='toate'?`<div class="sub" style="margin-top:8px">${VC.poz.length} ${VC.poz.length===1?'poziție':'poziții'} · ${nf(VC.total/SNAP.totalRON*100,1)}% din portofoliu. Semnalele și planul țin cont de ambele conturi.</div>`:''}
+    ${C!=='toate'?`<div class="sub" style="margin-top:8px">${VC.poz.length} ${VC.poz.length===1?'poziție':'poziții'}${SNAP.totalRON>0?` · ${nf(VC.total/SNAP.totalRON*100,1)}% din portofoliu`:''}. Semnalele și planul țin cont de ambele conturi.</div>`:''}
     ${graficCont(C, ist)}
     <div class="kpi3 num">
       <div><span>${momentZi()==='azi'?'Azi':'Ultima zi'}</span>${mv(ziP,1,0.15)}<small>${sgL(zi,0)} lei</small></div>
@@ -2312,19 +2438,20 @@ function vAzi(){
   if (SNAP.paza?.global) h += `<div class="al err"><b>Date de verificat.</b> ${esc(SNAP.paza.motiv)} Semnalele de azi au fost oprite.</div>`;
   if (SNAP.cashNeinvestit?.lei >= 20 && C!=='eToro') h += `<div class="al">Bani neinvestiți în ${esc(SNAP.cashNeinvestit.broker)}: ${S.privat?'•••':nf(SNAP.cashNeinvestit.lei)} lei. Îi poți folosi la cumpărarea din planul lunii.</div>`;
   // 5) Raportul de dimineață
-  if (RAP) {
-    const linii = RAP.split('\n'), i = linii.findIndex(l=>/^##\s+Pe scurt/i.test(l)), puncte = [];
+  if (RAP || RAP_STARE) {
+    const linii = (RAP || '').split('\n'), i = linii.findIndex(l=>/^##\s+Pe scurt/i.test(l)), puncte = [];
     for (let k=i+1; i>=0 && k<linii.length && !/^#/.test(linii[k]); k++) { const m=linii[k].match(/^\s*[-*]\s+(.*)/); if(m) puncte.push(m[1]); }
     const titlu = (linii.find(l=>/^#\s/.test(l))||'# Raportul de dimineață').replace(/^#\s+/,'');
     // v0.56: raportul ca un card: data, titlul zilei mare, „Pe scurt” ca pastile care se desfac la atingere, butonul spre tot raportul
-    const zr = (titlu.match(/\d{1,2}\s+\S+(\s+\d{4})?/)||[''])[0], dinPunct = /^raport(ul)?\b/i.test(titlu) && puncte.length > 1, cap = dinPunct ? md(puncte[0]).replace(/<[^>]+>/g,'') : titlu.replace(/^raportul de dimineață[,:\s–-]*/i,'') || titlu;
+    const zr = etichetaDataRaport(RAP), dinPunct = /^raport(ul)?\b/i.test(titlu) && puncte.length > 1, cap = dinPunct ? md(puncte[0]).replace(/<[^>]+>/g,'') : titlu.replace(/^raportul de dimineață[,:\s–-]*/i,'') || titlu;
     if (dinPunct) puncte.shift();
     const ICP = ['puls','stea','calendar'];
     h += `<div class="sec"><h2>Raportul de dimineață</h2></div><div class="card rapc2 cel-brief">
       ${zr?`<span class="rchip">${ic('raport')}${esc(zr)}</span>`:''}
-      <h3 class="rtit">${esc(cap)}</h3>
+      <h3 class="rtit">${esc(RAP ? cap : RAP_STARE)}</h3>
+      ${RAP && RAP_STARE ? `<div class="sub">${esc(RAP_STARE)} Se afișează ultima ediție salvată.</div>` : ''}
       ${puncte.length?`<div class="rpst">${puncte.slice(0,3).map((x,k)=>`<button class="rpas" style="--k:var(${['--acc2','--pos','--warn'][k]})" data-c="${A('comutaPastila','$el')}" aria-expanded="false"><span class="tic">${ic(ICP[k])}</span><span class="tx">${md(x).replace(/^<p>|<\/p>$/g,'')}</span></button>`).join('')}</div>`:''}
-      <button class="btn" style="margin-top:12px" data-c="${A('raport')}">Citește tot raportul</button></div>`;
+      <button class="btn" style="margin-top:12px" data-c="${A('raport')}">${RAP?'Citește tot raportul':'Verifică raportul'}</button></div>`;
   }
   // 3) Pozițiile: listă sau harta zilei
   const viz = S.vizAzi==='harta' && !incepator() ? 'harta' : 'lista';
@@ -2333,7 +2460,8 @@ function vAzi(){
   ${incepator()?indiciu('Eticheta colorată de lângă fiecare acțiune îți spune ce faci cu ea luna aceasta. Atinge o poziție ca să vezi de ce.')+`<div class="cbar" data-noswipe><button class="cauta" data-c="${A('cautare')}" aria-label="Caută o acțiune, inclusiv idei noi">${ic('lupa')}<span>Caută</span></button></div>`:`<div class="vbar" data-noswipe><div class="seg vis">${[['lista','Listă'],['harta','Hartă']].map(([k,t])=>`<button class="${viz===k?'on':''}" data-c="${A('setViz',k)}">${ic(k==='lista'?'lista':'harta')}${t}</button>`).join('')}</div><button class="cauta" data-c="${A('cautare')}" aria-label="Caută o acțiune, inclusiv idei noi">${ic('lupa')}<span>Caută</span></button></div>`}
   ${viz==='lista'&&!incepator()?`<div class="sortr" data-noswipe role="group" aria-label="Ordonează pozițiile după"><div class="chips">${[['semnal','Semnal'],['pondere','Pondere'],['castig','Câștig'],['azi',iv?'Azi':'Ziua']].map(([k,t])=>`<button class="${(S.sort||'semnal')===k?'on':''}" data-c="${A('setSort',k)}">${t}</button>`).join('')}</div></div>`:''}
   ${viz==='harta'?`<div class="card" style="padding:8px">${harta(VC.poz)}</div>`:''}
-  ${viz==='lista'?`<div class="list2">` + poz.map((p,k)=>pozitieRand(p,k,iv)).join('') + `</div>`:''}`;
+  ${viz==='lista'?`<div class="list2">` + poz.map((p,k)=>pozitieRand(p,k,iv)).join('') + `</div>`:''}
+  ${!poz.length?'<div class="card sub">Nu există poziții deschise în selecția curentă.</div>':''}`;
   // 4) Pe scurt: de știut, raportul, lecția zilei
   // 4) Riscuri și praguri
   h += deStiutHTML();
@@ -2530,9 +2658,9 @@ function vPlan(){
     ${ED?`<div class="acts" style="display:flex;gap:8px;margin-top:16px"><button class="btn" style="flex:1" data-c="${A('salveazaProfil')}">Salvează</button><button class="btn ghost" style="flex:1" data-c="${A('renuntaProfil')}">Renunță</button></div>`:''}
   </div>`;
   if (pr.orizontAni < 3) prof += `<div class="al err">Pentru bani de care ai nevoie în mai puțin de 3 ani, acțiunile sunt riscante. Analistul nu te oprește, dar varianta prudentă e să muți treptat suma necesară în titluri de stat sau într-un depozit.</div>`;
-  const bifatManual = lunaFacuta() && investitLuna() <= 0;
+  const confirmat = progresPlanLunar(plan).complet, bifatManual = lunaBifata(LUNA()) && !confirmat;
   // Ce cumperi
-  h += `<div class="cel-pagehead cel-budget"><h1 class="cel-title">Planul lunii</h1><p>Buget și alocări</p><button class="btn ghost" data-c="${A('profDeschide')}">Schimbă bugetul</button></div><div class="sec"><h2>Alocarea propusă</h2>${lunaFacuta()?`<span class="sub pos">✓ ${investitLuna()>0?'Lună cu investiții':'Bifat manual'}</span>`:`<span class="sub num">${s} lei</span>`}</div>
+  h += `<div class="cel-pagehead cel-budget"><h1 class="cel-title">Planul lunii</h1><p>Buget și alocări</p><button class="btn ghost" data-c="${A('profDeschide')}">Schimbă bugetul</button></div><div class="sec"><h2>Alocarea propusă</h2>${confirmat||bifatManual?`<span class="sub pos">✓ ${confirmat?'Confirmat din cont':'Bifat manual'}</span>`:`<span class="sub num">${s} lei</span>`}</div>
   ${SNAP.cashNeinvestit?.lei>=20?`<div class="al" style="margin:0 0 12px">Ai deja bani neinvestiți în ${esc(SNAP.cashNeinvestit.broker)}: ${S.privat?'•••':nf(SNAP.cashNeinvestit.lei)} lei. Depui doar diferența.</div>`:''}
   ${misiuneLuna(plan, s)}
   <div class="sec cel-purchases"><h2>Cumpărări propuse</h2></div><div class="bonuri">${plan.length?plan.map((l,k)=>`<div class="card bon ${bifatManual?'stampilat':''}" style="animation:rise .3s ${k*60}ms both;--k:${bonCuloare(l)}">
@@ -2545,7 +2673,7 @@ function vPlan(){
       <div class="bf lat"><small>Pondere după cumpărare</small>${bonPondere(l)}</div></div>
     ${l.orar?`<div class="sub" style="margin-top:8px">De ce atunci: ${esc(l.orar.motiv)}.</div>`:''}
     ${l.nota?`<div class="al" style="margin:8px 0 0">${esc(l.nota)}</div>`:''}</div>`).join(''):`<div class="card sub">Nicio poziție nu are nevoie de bani noi luna asta.</div>`}</div>
-  ${!ED?`${butoaneBrokeri()}${!lunaFacuta()?`<button class="btn" style="margin-top:12px" data-c="${A('planFacut')}">${ic('portofel')}Am cumpărat</button><div class="sub" style="margin-top:8px">Apasă după ce ai cumpărat la broker. Luna se închide acum, iar confirmarea din cont apare a doua zi.</div>`:''}`:''}
+  ${!ED?`${butoaneBrokeri()}${plan.length && !confirmat && !bifatManual?`<button class="btn" style="margin-top:12px" data-c="${A('planFacut')}">${ic('portofel')}Am cumpărat</button><div class="sub" style="margin-top:8px">Apasă după ce ai terminat cumpărările din plan. Le confirmăm după ce apar în cont.</div>`:''}`:''}
   <div class="sub" style="margin:12px 2px 0">${s<100?`Cu ${s} ${de(s)}lei, planul face o singură cumpărare: comisionul și fracțiunile de acțiune ar mânca din sume mai mici. `:''}Planul ține cont de ținte, plafoane, rezultatele trimestriale și acțiunile care au urcat prea repede. Nu presupune vânzări, deci nici impozit.</div>`;
   h += (ED || PROF_DESCHIS) ? prof : `<div class="sec"><h2>Profilul tău</h2></div><button class="card profr" data-c="${A('profDeschide')}"><span class="tx"><b class="num">${e.suma} lei pe lună · ${pr.orizontAni} ${de(pr.orizontAni)}${pr.orizontAni===1?'an':'ani'}</b><small class="num">${pr.tintaETF}% în ETF global · maxim ${pr.maxActiune}% pe acțiune · ${pr.maxTema}% pe sector</small></span><span class="profm">Modifică</span></button>${pr.orizontAni < 3 ? prof.slice(prof.indexOf('<div class="al err">')) : ''}`;
   // Acțiunile tale: care pot primi bani noi
@@ -2597,20 +2725,21 @@ function animaInelPlan(root, inainte){
   }
 }
 function misiuneLuna(plan, s){
-  const facut = lunaFacuta(), inv = investitLuna(), conf = facut && inv > 0, alocat = plan.reduce((a,l)=>a+l.suma,0), tot = alocat || s, n = plan.length;
+  const {complet:conf,confirmat} = progresPlanLunar(plan), facut = conf || lunaBifata(LUNA());
+  const inv = investitLuna(), alocat = plan.reduce((a,l)=>a+l.suma,0), tot = alocat || s, n = plan.length;
   const R = 62, C = 2*Math.PI*R, gol = n > 1 ? 5 : 0; let off = 0;
   const seg = plan.map((l,k)=>{ const len = Math.max(2, l.suma/tot*C - gol), d = `<circle class="pms" data-orbita="${esc(l.symbol)}" cx="90" cy="90" r="${R}" fill="none" stroke="${culoareInel(l)}" stroke-width="13" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)} ${(C-len).toFixed(1)}" stroke-dashoffset="${(-off).toFixed(1)}" style="--d:${k*140}ms;--l:${len.toFixed(1)};--c:${C.toFixed(1)}"/>`; off += l.suma/tot*C; return d; }).join('');
   const cash = SNAP.cashNeinvestit?.lei || 0, p1 = facut || cash >= s*0.9, p2 = facut, p3 = conf;
   const pas = (ok, cur, t, sub) => `<li class="${ok?'ok':cur?'cur':''}"><i>${ok?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>':''}</i><div><b>${t}</b><small>${sub}</small></div></li>`;
-  const luna = LUNI_RO[new Date().getMonth()];
+  const luna = LUNI_RO[+LUNA().slice(5)-1];
   return `<div class="card pmis ${facut?'gata':''} ${STAMPILA?'acum':''}">
     <div class="pmg"><svg viewBox="0 0 180 180" aria-hidden="true"><circle cx="90" cy="90" r="82" fill="none" class="pmo"/><circle cx="90" cy="90" r="${R}" fill="none" class="pmb" stroke-width="13"/><g transform="rotate(-90 90 90)">${seg}</g><g class="pmpl"><circle cx="90" cy="8" r="4.5"/></g></svg>
       <div class="pmc"><b class="num">${S.privat?'•••':nf(alocat,0)}</b><small>lei alocați</small></div></div>
     <div class="pmt"><div class="lbl cel-period">${luna}</div><h2 class="cel-title">Misiunea lunii</h2>
       <dl class="pm-buget num">${[['Buget',s],['Alocat',alocat],['Nealocat',Math.max(0,s-alocat)]].map(([et,suma])=>`<div><dt>${et}</dt><dd>${S.privat?'•••':nf(suma,2)+' lei'}</dd></div>`).join('')}</dl>
-      ${conf?`<div class="pm-actual"><span>${ic('scut')} Investiții înregistrate în cont</span><strong class="num">${S.privat?'•••':nf(inv,2)} lei</strong></div>`:''}
+      ${inv>0?`<div class="pm-actual"><span>${ic('scut')} Investiții înregistrate în cont</span><strong class="num">${lei(inv)}</strong></div>`:''}
       <div class="pmtit">${n?`${n} ${n===1?'cumpărare':'cumpărări'}`:'Nimic de cumpărat'}${serieLuni()>1?` <span class="pmser">${serieLuni()} luni la rând</span>`:''}</div>
-      <ol class="pmpas">${pas(p1, !p1, `Depui ${s} lei`, p1&&!facut?'banii sunt deja la broker':'la brokerul din bon')}${pas(p2, p1&&!p2, n===1?'Cumperi poziția':`Cumperi cele ${n} poziții`, 'la orele din bonuri')}${pas(p3, p2&&!p3, 'Confirmare din cont', p3?'văzută în cont':'apare a doua zi')}</ol></div>
+      ${n?`<ol class="pmpas">${pas(p1, !p1, `Depui ${s} lei`, p1&&!facut?'banii sunt deja la broker':'la brokerul din bon')}${pas(p2, p1&&!p2, n===1?'Cumperi poziția':`Cumperi cele ${n} poziții`, 'la orele din bonuri')}${pas(p3, p2&&!p3, 'Confirmare din cont', p3?'văzută în cont':confirmat>0?`${lei(confirmat)} din plan confirmați`:'în așteptarea cumpărărilor')}</ol>`:''}</div>
     ${n?`<div class="pmleg num"><h3>Distribuția bugetului</h3>${plan.map(l=>`<div class="pml"><i style="background:${culoareInel(l)}"></i><b>${esc(l.symbol)}</b><span class="pmbar"><u style="width:${(l.suma/tot*100).toFixed(1)}%;background:${culoareInel(l)}"></u></span><em>${Math.round(l.suma/tot*100)}%</em><strong>${nf(l.suma,0)} lei</strong></div>`).join('')}</div>`:''}
     ${facut&&!conf?`<div class="${STAMPILA?'inchide':''}">${inelLuna(false)}</div>`:''}</div>`;
 }
@@ -3843,13 +3972,48 @@ function raportZiHTML(t){
       : `<div class="rp-ch"><span class="rp-ic">${ic(ic0)}</span><h3>${s.t}</h3><span class="rp-cnt num">${cnt}</span></div>`) : '';
     return `<section class="rp-card${pliat?' pliat':''}" id="rps${n}" style="--k:var(${k})">${cap}
       <div class="rp-body">${s.l.map(l => { const o = item(l); return o.li ? corp(o.x, i++, s) : `<p class="rp-p">${rapInl(o.x)}</p>`; }).join('')}</div></section>`; };
-  return `<article class="rp cel-report"><div class="rp-hero"><span class="rp-kick">Raportul de dimineață</span><h2>${titlu || 'Raport'}</h2><div class="rp-meta"><span>${min} ${min===1?'minut':'minute'} de citit</span><span>${sec.length} ${sec.length===1?'secțiune':'secțiuni'}</span></div>
+  return `<article class="rp cel-report"><div class="rp-hero"><span class="rp-kick">Raportul de dimineață</span><h2>${titlu || 'Raport'}</h2><div class="rp-meta"><span>${esc(etichetaDataRaport(t))}</span><span>${min} ${min===1?'minut':'minute'} de citit</span><span>${sec.length} ${sec.length===1?'secțiune':'secțiuni'}</span></div>
     ${sec.some(s=>s.t) ? `<div class="rp-toc" data-noswipe>${sec.map((s,n) => s.t ? `<button data-c="${A('rapSari', n)}">${s.t}</button>` : '').join('')}</div>` : ''}</div>
     ${sec.map(card).join('')}<div class="rp-foot">Raportul e scris din datele analizei și din știrile zilei. Decizia îți aparține. Nu e consultanță financiară.</div></article>`;
 }
 function rapComuta(n){ const e = $('rps'+(+n)); if (!e) return; const des = e.classList.toggle('pliat') === false; e.querySelector('.rp-tg')?.setAttribute('aria-expanded', String(des)); vib(); if (des) rapSari(n); }
 function rapSari(n){ const e = $('rps'+(+n)), sh = e?.closest('.sheet'); if (!e || !sh) return; e.classList.remove('pliat'); e.querySelector('.rp-tg')?.setAttribute('aria-expanded','true'); sh.scrollTo({ top: sh.scrollTop + e.getBoundingClientRect().top - sh.getBoundingClientRect().top - 12, behavior: miscareRedusa() ? 'auto' : 'smooth' }); }
-function raport(){ openSheet(`<div class="grab"></div>${RAP ? raportZiHTML(RAP) : '<div class="rap"><p>Raportul de dimineață nu a sosit încă.</p></div>'}<button class="btn ghost" style="margin-top:16px" data-c="${A('closeSheet')}">Închide</button>`); }
+function dataEditieiRaport(t, azi = ziBucuresti()){
+  const titlu = t?.match(/^#\s+([^\r\n]+)/m)?.[1] || '';
+  const iso = titlu.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
+  const valida = d => { const x = new Date(d); return !isNaN(x) && x.toISOString().slice(0,10) === d; };
+  if (iso) return valida(iso) && iso <= azi ? iso : null;
+  const m = titlu.toLowerCase().match(/\b(\d{1,2})\s+([a-zăâîșț]+)\.?(?:\s+(\d{4}))?/);
+  if (!m) return null;
+  const l = LUNI_RO.findIndex(n=>m[2].length>=3 && n.toLowerCase().startsWith(m[2]));
+  if (l < 0) return null;
+  const zz = String(+m[1]).padStart(2,'0'), ll = String(l+1).padStart(2,'0'), an = +(m[3] || azi.slice(0,4));
+  let d = `${an}-${ll}-${zz}`;
+  if (!m[3] && d > azi) d = `${an-1}-${ll}-${zz}`;
+  return valida(d) && d <= azi ? d : null;
+}
+function etichetaDataRaport(t){
+  if (!t) return '';
+  const azi = ziBucuresti(), d = dataEditieiRaport(t, azi);
+  if (!d) return 'Data ediției este necunoscută';
+  const data = `${+d.slice(8)} ${LUNI_RO[+d.slice(5,7)-1]} ${d.slice(0,4)}`;
+  return d === azi ? `Azi · ${data}` : `Ediție anterioară · ${data}`;
+}
+function continutRaport(){
+  const status = RAP_STARE || (!RAP ? 'Raportul de dimineață nu a sosit încă.' : '');
+  return `${status?`<div class="al" role="status">${esc(status)}${RAP?' Se afișează ultima ediție salvată.':''}</div><button class="btn sm" data-c="${A('reincarcaRaport')}">Verifică din nou</button>`:''}${RAP?raportZiHTML(RAP):''}`;
+}
+function actualizeazaFoaieRaport(){
+  const el = document.querySelector('.sheet.on [data-raport-continut]');
+  if (el) el.innerHTML = continutRaport();
+}
+async function reincarcaRaport(){
+  const sesiune = V, r = await reincarca();
+  if (V !== sesiune) return;
+  actualizeazaFoaieRaport();
+  if (r && !RAP && !RAP_STARE) toast('Raportul nu a sosit încă.');
+}
+function raport(){ openSheet(`<div class="grab"></div><div data-raport-continut>${continutRaport()}</div><button class="btn ghost" style="margin-top:16px" data-c="${A('closeSheet')}">Închide</button>`); }
 
 // ===== Setări =====
 const SECRETE = [
@@ -4290,7 +4454,7 @@ async function salveaza(test){
   // tokenul se verifică înainte de orice salvare: unul greșit nu trebuie să te blocheze
   const r0 = S.repo; S.repo = r;
   try { await gh('', {token:t}); } catch(e) { S.repo=r0; vib(); toast(e.message.includes('găsesc') ? `Nu găsesc repo-ul ${r} cu acest token. Verifică „Only select repositories”.` : e.message); return; }
-  if (r!==r0) { FIS={}; saveFIS(); SNAP=null; }
+  if (r!==r0) { FIS={}; saveFIS(); SNAP=null; RAP=null; RAP_STARE=''; }
   save();
   if (pornire) {
     toast('Se generează cheile și se criptează seiful…');
@@ -4373,31 +4537,50 @@ async function actualizeazaAnaliza(){
   if (RULEAZA) { progres('Aștept'); for (let i=0; i<60 && RULEAZA; i++) await new Promise(r=>setTimeout(r,1000)); progres(null);
     if (RULEAZA) { toast('Încă rulează o actualizare. Încearcă din nou peste un minut.'); return; } }
   if (S.kill) { pasiOprire(); return; }
-  const v = (await versiuneSite(true))?.versiune; if (!v) { toast('Nu găsesc versiunea nouă pe site. Încearcă peste câteva minute.'); return; }
-  let wf = null; try { wf = await gh('/actions/workflows/actualizeaza.yml', {optional:true}); } catch(e) { toast(e.message); return; }
-  if (!wf) { ghidWorkflowActualizare(); return; }
-  RULEAZA = true; logoRuleaza(true); const t0 = Date.now(), sec = () => Math.round((Date.now()-t0)/1000);
-  let ok = false;
+  const sesiune = V, repo = S.repo, curent = () => V === sesiune && S.repo === repo;
+  RULEAZA = true; logoRuleaza(true);
+  let instalata = null;
   try { vib();
-    const inainte = new Date(Date.now()-120000).toISOString();
-    await gh('/actions/workflows/actualizeaza.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{versiune:v, sursa:sursaApp()}})});
+    const v = (await versiuneSite(true))?.versiune;
+    if (!curent()) return;
+    if (!v) { toast('Nu găsesc versiunea nouă pe site. Încearcă peste câteva minute.'); return; }
+    const wf = await gh('/actions/workflows/actualizeaza.yml', {optional:true});
+    if (!curent()) return;
+    if (!wf) { ghidWorkflowActualizare(); return; }
+    const pornita = await gh('/actions/workflows/actualizeaza.yml/dispatches',{
+      method:'POST', body:JSON.stringify({ref:'main',return_run_details:true,inputs:{versiune:v}})
+    });
+    if (!curent()) return;
+    const id = pornita?.workflow_run_id;
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      toast('GitHub nu a returnat numărul actualizării. Verifică rularea în Actions.');
+      return;
+    }
     progres('Pornesc', 1, 3);
     for (let i=0;i<60;i++) {
       await new Promise(r=>setTimeout(r, i<3?2000:3000));
-      const j = await gh('/actions/workflows/actualizeaza.yml/runs?event=workflow_dispatch&per_page=1'), run = j.workflow_runs?.[0];
-      if (!run || run.created_at < inainte.slice(0,19)) { progres('Pornesc', 1, 3); continue; }
+      if (!curent()) return;
+      const run = await gh('/actions/runs/'+id, {optional:true});
+      if (!curent()) return;
+      if (!run) continue;
       if (run.status!=='completed') { progres('Verific', 2, 3); continue; }
-      progres(null);
-      if (run.conclusion==='success') { ok = true; break; }
-      foaie(`${capFoaie('alerta','Actualizarea n-a mers','nimic nu s-a schimbat în repo','--neg')}
-        <div class="sub" style="line-height:1.55">Analiza a rămas la ${esc(SNAP?.versiune||'')} și merge ca înainte. Cel mai des, site-ul încă nu avea versiunea nouă (GitHub Pages se actualizează în câteva minute): încearcă din nou peste 5 minute. Motivul exact: GitHub → analist-date → Actions → „Actualizează analiza” → ultima rulare.</div>
-        <button class="btn" style="margin-top:16px" data-c="${A('actualizeazaAnaliza')}">Încearcă din nou</button><button class="btn ghost" data-c="${A('closeSheet')}">Închide</button>`);
-      return;
+      if (run.conclusion!=='success') {
+        foaie(`${capFoaie('alerta','Actualizarea n-a mers','','--neg')}
+          <div class="sub" style="line-height:1.55">Vezi motivul în GitHub → Actions → „Actualizează analiza” → rularea ${id}.</div>
+          <button class="btn" style="margin-top:16px" data-c="${A('actualizeazaAnaliza')}">Încearcă din nou</button><button class="btn ghost" data-c="${A('closeSheet')}">Închide</button>`);
+        return;
+      }
+      progres('Confirm versiunea', 3, 3);
+      const config = await gh('/contents/runner/config.js?ref=main', {raw:true});
+      if (!curent()) return;
+      const raportata = config.match(/^export const VERSION = '([\d.]+)';/m)?.[1];
+      if (raportata !== v) { toast('Versiunea instalată nu a putut fi confirmată. Verifică rularea în Actions.'); return; }
+      instalata = v; break;
     }
-    if (!ok) { progres(null); toast('Actualizarea încă rulează. Verifică peste un minut.'); }
-  } catch(e){ progres(null); toast(e.message); }
-  finally { RULEAZA = false; logoRuleaza(false); }
-  if (ok) { progresGata(v); verificaAmprente(true).catch(()=>{}); setTimeout(() => ruleaza(false), 1200); }
+    if (!instalata) toast('Actualizarea încă rulează. Verifică rularea în Actions.');
+  } catch(e){ if (curent()) toast(e.message); }
+  finally { progres(null); RULEAZA = false; logoRuleaza(false); }
+  if (instalata && curent()) { progresGata(instalata); verificaAmprente(true).catch(()=>{}); setTimeout(()=>{ if (curent()) ruleaza(false); },1200); }
 }
 // v0.52: o rulare eșuată fără niciun pas pornit (sau fără pasul analizei) înseamnă că GitHub n-a pornit mașina.
 async function faraPasi(id){
@@ -4852,7 +5035,7 @@ function quizUrm(){ QZ.i++; QZ.ales=null; arataQuiz(); }
 function alegeFisier(){ $('fimp').click(); }
 function stergeJConfirmat(id){ J=J.filter(x=>x.id!==id); saveJ(); closeSheet(); if($('sheet').classList.contains('on')) closeSheet(); render(); }
 const CMD = Object.freeze(Object.assign(Object.create(null), {
-  cautare, cautaAlege, ideeDeschide, comutaAuto, actualizeazaAnaliza, copiazaWorkflow, go, termen, detaliu, deschideDetaliu, closeSheet, reincarca, actualizeaza, ruleaza, salveaza, raport, verificare, vib,
+  cautare, cautaAlege, ideeDeschide, comutaAuto, actualizeazaAnaliza, copiazaWorkflow, go, termen, detaliu, deschideDetaliu, closeSheet, reincarca, actualizeaza, ruleaza, salveaza, raport, reincarcaRaport, verificare, vib,
   deblocheaza, deblocheazaAmprenta, uitatParola, stergeSeif, schimbaParola, aratăCheia, cheieNoua, cheieExistenta,
   activeazaAmprenta, dezactiveazaAmprenta, deconecteaza, copiaza, importJurnal, exportJurnal, jurnalTot, stergeJ, notaJurnal,
   adaugaAlerta, stergeAlerta, sincronizeazaProfil, salveazaProfil, planFacut, glosar, refuzuri, decideETF, comutaPlan, comutaEtfToate, arataVerdict,

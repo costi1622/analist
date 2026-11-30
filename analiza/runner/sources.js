@@ -99,7 +99,8 @@ const ETB = 'https://public-api.etoro.com/api/v1';
 
 export async function etoroPositions(env, ronPerUSD, toate = null) {
   const j = await getJSON(`${ETB}/trading/info/real/pnl`, etH(env));
-  const pos = pick(j.clientPortfolio || j, 'positions') || [];
+  const pos = pick(pick(j, 'clientPortfolio') || j, 'positions');
+  if (!Array.isArray(pos)) throw new Error('Răspunsul eToro nu conține lista de poziții.');
   const byId = {};
   for (const p of pos) {
     // pentru paza: TOATE pozițiile, inclusiv cele short sau cu efect de levier, pe care analiza nu le folosește

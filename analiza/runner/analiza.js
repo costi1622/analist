@@ -3,7 +3,7 @@
 //   MOD=zi        după închiderea bursei US: analiza completă
 //   MOD=intraday  din oră în oră cât e bursa deschisă: doar mișcări mari și praguri de protecție
 import { VERSION, PROFIL, MISCARE_ZI, OCAZII, IMPOZIT, PAZA, TER, COMISION_FX, ACTIUNI_CATALOG, ETF_CATALOG } from './config.js';
-import { referintaZi, costInLei, valoareEtoro, verificariBunSimt, sentimentPiata, verdictCumparare, noteazaJurnal, evalueazaJurnal, rezumatJurnal, indicators, serie, construiesteSnapshot, schimbari, canon, ETICHETE, fmt, dataRo, de, oportunitateIntraday, derivaProfil, xirr, aceleasiDepuneri, evolutieConturi, luniDividende, scorIdee, themeOf, monedaOf, raportAnual, ocaziiPlan, miscarePortofoliu, rezumatZi, ziRezumat } from './engine.js';
+import { referintaZi, costInLei, valoareEtoro, verificariBunSimt, sentimentPiata, verdictCumparare, noteazaJurnal, evalueazaJurnal, rezumatJurnal, indicators, serie, construiesteSnapshot, schimbari, canon, ETICHETE, fmt, dataRo, ziBucuresti, de, oportunitateIntraday, derivaProfil, xirr, aceleasiDepuneri, evolutieConturi, luniDividende, scorIdee, themeOf, monedaOf, raportAnual, ocaziiPlan, miscarePortofoliu, rezumatZi, ziRezumat } from './engine.js';
 import { t212Positions, t212Sumar, etoroPositions, etoroResolve, etoroCandles, fhFundamentale, fhRezultate, paralel,
   bnrAzi, bnrAn, cursLa, cursCumparare, inflatieEurostat, t212Realizat, etoroRealizat, t212Executii, t212Dividende, etoroSigle, t212Instrumente, etoroDrepturi } from './sources.js';
 import { pazaRetea, activitateNoua, alarmeActivitate, scrieEtoro, scopuriScriere } from './paza.js';
@@ -42,7 +42,9 @@ async function citestePozitii(env, erori, conex = {}, extra = {}) {
   const pT = !env.T212_KEY ? null : Promise.all([t212Positions(env), extra.sumar ? t212Sumar(env).catch(e => { erori.push(`Soldul Trading 212: ${e.message}`); return null; }) : null]);
   const pB = bnrAzi().then(b => ({ b }), e => ({ e }));
   if (pT) {
-    try { const [t, sum] = await pT; positions.push(...t.positions); fx = { ...t.fx, sursa: 'Trading 212' }; conex.t212 = { stare: 'ok', mesaj: `${t.positions.length} poziții citite` }; ora.t212 = new Date().toISOString();
+    try { const [t, sum] = await pT;
+      if (!t.positions.length && (sum?.investit > 0 || sum?.cost > 0)) throw new Error('Lista de poziții este goală, dar soldul indică investiții.');
+      positions.push(...t.positions); fx = { ...t.fx, sursa: 'Trading 212' }; conex.t212 = { stare: 'ok', mesaj: `${t.positions.length} poziții citite` }; ora.t212 = new Date().toISOString();
       if (sum) extra.t212Sumar = sum; }
     catch (e) { erori.push(`Trading 212: ${e.message}`); conex.t212 = { stare: 'eroare', mesaj: sfat('t212', e.message) || e.message }; }
   }
@@ -82,11 +84,13 @@ export async function ruleaza(env, KV) {
   } finally { elibereaza(); }
 }
 async function ruleazaZi(env, KV, paza) {
-  const azi = new Date().toISOString().slice(0, 10);
+  const azi = ziBucuresti();
   const demo = env.DEMO === '1';
   const erori = [];
-  if (!demo && !env.T212_KEY) erori.push('Lipsește cheia Trading 212 (secretul T212_KEY în repo).');
+  if (!demo && !env.T212_KEY && !env.ETORO_USER_KEY) erori.push('Niciun broker configurat. Adaugă T212_KEY și T212_SECRET sau cheile eToro.');
   let positions = [], fx = {}, market = {}; const conex = {}, extra = { sumar: true };
+  const vechiS = J(await KV.get('snapshot'), null);
+  let golConfirmat = false;
 
   if (demo) {
     positions = demoPositions();
@@ -96,11 +100,14 @@ async function ruleazaZi(env, KV, paza) {
     for (const [s, price] of Object.entries(byS)) { const c = demoCandles(s, price); market[s] = { ind: indicators(c), serie: serie(c), ...(DEMO_FUND[s] || {}) }; }
   } else {
     ({ positions, fx } = await citestePozitii(env, erori, conex, extra));
-    if (env.MOD !== 'test' && (conex.t212?.stare === 'eroare' || conex.etoro?.stare === 'eroare')) {
-      const vechi = J(await KV.get('snapshot'), null);
-      const s = { ...vechi, pozitii: vechi?.pozitii || [], versiune: VERSION, erori, conexiuni: conex,
+    const brokerCitit = b => (b === 'Trading 212' ? conex.t212 : conex.etoro)?.stare === 'ok';
+    const brokerLipsa = (vechiS?.pozitii || []).some(p=>p.brokers?.some(b=>!brokerCitit(b.broker)));
+    const incomplet = conex.t212.stare === 'eroare' || conex.etoro.stare === 'eroare' || brokerLipsa;
+    golConfirmat = !positions.length && !incomplet && (conex.t212.stare === 'ok' || conex.etoro.stare === 'ok');
+    if (incomplet && (env.MOD !== 'test' || vechiS?.pozitii?.length)) {
+      const s = { ...vechiS, pozitii: vechiS?.pozitii || [], versiune: VERSION, erori, conexiuni: conex,
         ultimaIncercare: new Date().toISOString(), schimbari: [], pastrat: true, incomplet: true };
-      if (vechi?.pozitii?.length) await KV.put('snapshot', JSON.stringify(s));
+      if (vechiS?.pozitii?.length || vechiS?.golConfirmat) await KV.put('snapshot', JSON.stringify(s));
       return s;
     }
     const detinute = [...new Set(positions.map(p => canon(p.symbol)))];
@@ -174,15 +181,6 @@ async function ruleazaZi(env, KV, paza) {
         : { stare: 'ok', mesaj: `Active pe ${nAb === 1 ? 'un telefon' : nAb + ' telefoane'}${cfgPush.tel.length ? ', direct în aplicație' : ''}${cfgPush.discret ? ', discrete' : ''}.` };
     } else conex.push = { stare: 'lipsa', mesaj: 'Nu sunt activate. Setări → Notificări → Activează pe acest telefon.' };
   }
-  // Nicio poziție citită (cheie greșită, broker căzut): păstrăm ultima analiză bună, cu erorile proaspete.
-  if (!demo && !positions.length) {
-    const vechi = J(await KV.get('snapshot'), null);
-    if (vechi?.pozitii?.length) {
-      const s = { ...vechi, erori, conexiuni: conex, ultimaIncercare: new Date().toISOString(), schimbari: [] };
-      await KV.put('snapshot', JSON.stringify(s));
-      return { ...s, pastrat: true };
-    }
-  }
   // Profilul tău (orizont + suma lunară), setat din aplicație și păstrat criptat.
   const profil = derivaProfil(J(await KV.get('profil'), {}), azi);
   // Cu cine se compară o scădere (pentru „Reducere”): media pe 3 luni a celorlalte companii din același sector
@@ -199,6 +197,7 @@ async function ruleazaZi(env, KV, paza) {
   const snap = construiesteSnapshot({ positions, market, azi, fx, profil,
     surse: demo ? ['DEMO'] : ['Trading 212', env.ETORO_USER_KEY && 'eToro', env.FINNHUB_KEY && 'Finnhub', fx.sursa === 'BNR' && 'BNR'].filter(Boolean) });
   snap.versiune = VERSION; snap.demo = demo; snap.erori = erori;
+  if (golConfirmat) snap.golConfirmat = true;
   snap.push = await pushInfo(env, KV);
   // candidații pentru diversificare: doar datele de care au nevoie recomandările (fără serii lungi)
   // universul de idei, fără serii lungi: telefonul alege din el instant, inclusiv după un refuz. Sigle doar pentru primele 20.
@@ -210,7 +209,6 @@ async function ruleazaZi(env, KV, paza) {
     ...((top.has(k) || ETF_CATALOG[k]) && (market[k]?.logo || sig[k]?.d) ? { logo: market[k]?.logo || sig[k].d } : {}) }));
   snap.etfRef = snap.etfRef || (market.VWCE?.ind ? { r1a: market.VWCE.ind.r1a, r3l: market.VWCE.ind.r3l } : null);
   if (!demo) snap.conexiuni = conex;
-  const vechiS = J(await KV.get('snapshot'), null);
   if (!demo) {
     // ---- Ora fiecărei surse ----
     const ultimaZi = snap.pozitii.map(p => p.serie?.d?.at(-1)).filter(Boolean).sort().pop() || null;
@@ -224,7 +222,7 @@ async function ruleazaZi(env, KV, paza) {
     op.push(...noi); await KV.put('operatiuni', JSON.stringify(op.slice(-500)));
     snap.operatiuni = op.slice(-120); snap.operatiuniNoi = noi;
     // ---- Paza la date ciudate ----
-    snap.paza = pazaDate(vechiS, snap, noi);
+    snap.paza = pazaDate(golConfirmat ? null : vechiS, snap, noi);
     for (const p of snap.pozitii) if (snap.paza.simboluri.includes(p.symbol)) p.deVerificat = true;
   }
 
@@ -261,10 +259,10 @@ async function ruleazaZi(env, KV, paza) {
   // (la o vânzare costul scade cu cât ai plătit, dar ies din portofoliu banii primiți, adică cost + câștig).
   const costT212 = positions.filter(p => p.broker === 'Trading 212').reduce((a, p) => a + p.costRON, 0);
   const costEtUSD = positions.filter(p => p.broker === 'eToro').reduce((a, p) => a + (p.costUSD ?? p.costRON / (fx.USD || 1)), 0);
-  const vwce = snap.pozitii.find(p => p.symbol === 'VWCE') || snap.pozitii.find(p => p.etf && !p.virtual);
+  const vwce = snap.pozitii.find(p => p.symbol === 'VWCE') || snap.pozitii.find(p => p.etf && !p.virtual) || (golConfirmat ? market.VWCE : null);
   const vwRON = vwce?.ind?.pret && fx.EUR ? vwce.ind.pret * fx.EUR : null;
   let bench = J(await KV.get('bench'), null);
-  if (!demo && vwRON && positions.length) {
+  if (!demo && vwRON && (positions.length || (golConfirmat && bench))) {
     const vanzari = (snap._realizate || []).filter(t => t.lei != null);
     if (!bench) bench = { start: azi, unitati: snap.totalRON / vwRON, costT212, costEtUSD, totalStart: snap.totalRON, vazute: vanzari.map(t => t.id) };
     else {
@@ -280,6 +278,7 @@ async function ruleazaZi(env, KV, paza) {
   snap._tranzactiiAn = snap._realizate; delete snap._realizate;
   // ---- Execuții, dividende, randament real, costuri ----
   if (!demo) await banii(env, KV, snap, positions, fx, azi, erori, market);
+  if (golConfirmat && !snap.evolutie && vechiS?.evolutie) snap.evolutie = vechiS.evolutie;
   if (!demo) await randamenteInLei(KV, snap, azi);
   if (!demo) {
     // ---- Inflația (Eurostat), o dată pe zi; dacă nu răspunde, rămâne ultima citită ----
@@ -546,7 +545,7 @@ async function verificaAlerte(env, KV, snap, preturi, azi) {
 
 // ---------- Rularea din timpul zilei ----------
 export async function ruleazaIntraday(env, KV) {
-  const azi = new Date().toISOString().slice(0, 10);
+  const azi = ziBucuresti();
   const snap = J(await KV.get('snapshot'), null);
   const erori = [];
   if (!snap) return { mod: 'intraday', erori: ['Nicio analiză zilnică încă.'], pozitii: [] };

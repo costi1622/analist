@@ -77,10 +77,11 @@ export async function trimite(env, KV, cheie, titlu0, text0, prioritate = 3, anc
   if ((cfg.subs.length || cfg.tel.length) && env.DATA_KEY) {
     if (!MEREU.includes(tip) && cfg.tipuri[tip] === false) { rezultat.canal = 'oprit'; return true; }
     const { titlu, text, ancora } = textNotificare(cheie, titlu0, text0, ancora0, cfg.discret);
+    const id = idNotif(cheie), destinatie = pre === 'raport' ? '#raport' : pre === 'test' ? ancora : `#n=${id}`;
     // 1) direct în aplicația Android (Firebase, criptat de noi). Dacă a ajuns, nu mai trimitem și prin Chrome (ar veni de două ori).
     const cont = cfg.tel.length ? contFirebase(env.FCM_CONT) : null;
     if (cont) {
-      const id = idNotif(cheie), m = { id, titlu, text, a: pre === 'test' ? ancora : `#n=${id}`, tag: cfg.discret ? pre : cheie.split(':').slice(0, 2).join(':'), s: !!silentios };
+      const m = { id, titlu, text, a: destinatie, tag: cfg.discret ? pre : cheie.split(':').slice(0, 2).join(':'), s: !!silentios };
       let ok = false; const ramase = [];
       for (const t of cfg.tel) { const r = await trimiteFcm(cont, t, m, { urgent: !silentios }).catch(e => { console.log('::warning::' + e.message); tacut('notificare prin aplicație (Firebase)', e); return { ok: false, sters: false }; });
         if (r.ok) ok = true; if (!r.sters) ramase.push(t); }
@@ -90,8 +91,7 @@ export async function trimite(env, KV, cheie, titlu0, text0, prioritate = 3, anc
     if (!cfg.subs.length) return false;
     let vapid; try { vapid = vapidChei(env.DATA_KEY); } catch (e) { vapid = null; tacut('cheia notificărilor (VAPID)', e); }
     if (vapid) {
-      // linkul deschide notificarea în secțiunea Noutăți (#n=id); de acolo, un buton duce la acțiune, plan sau raport
-      const id = idNotif(cheie), url = (env.APP_URL || '') + (pre === 'test' ? ancora : `#n=${id}`);
+      const url = (env.APP_URL || '') + destinatie;
       const mesaj = { id, titlu, text, url, tag: cfg.discret ? pre : cheie.split(':').slice(0, 2).join(':'), silentios: !!silentios, urgent: prioritate >= 5 };
       let ok = false; const ramase = [];
       for (const s of cfg.subs) {

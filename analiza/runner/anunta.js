@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { cheieDate, cripteaza, decripteaza } from './seif.js';
 import { notificaOdata } from './notificari.js';
 import { pazaRetea } from './paza.js';
+import { ziBucuresti } from './engine.js';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'date');
 const citeste = f => { try { return fs.readFileSync(path.join(DIR, f), 'utf8'); } catch { return null; } };
@@ -28,7 +29,7 @@ const store = { async get(k) { return k === 'jurnalNotif' ? jurnal : (cache[k] ?
 // câte semnale merită citite azi (fără simboluri: pot apărea pe ecranul blocat dacă notificările sunt discrete)
 let snap = null; try { snap = JSON.parse(await decripteaza(cheie, citeste('snapshot.enc') || '')); } catch {}
 const n = (snap?.pozitii || []).filter(p => ['verifica', 'reechilibreaza'].includes(p.semnal) || p.oportunitate).length;
-const azi = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10); // ziua din România (diferența de o oră vara nu contează dimineața)
+const azi = ziBucuresti();
 
 const ce = process.argv[2] === 'esec' ? 'esec' : 'raport';
 // eșecul se anunță doar pentru analiza completă: o rulare intraday eșuată se reia singură peste 30 de minute

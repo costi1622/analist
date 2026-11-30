@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ruleaza, pushInfo } from './analiza.js';
+import { avertizariPortofoliu } from './engine.js';
 import { aplicaPush, trimite } from './notificari.js';
 import { pazaRetea } from './paza.js';
 import { cheieDate, cripteaza, decripteaza, PEM_OK } from './seif.js';
@@ -127,22 +128,24 @@ if (env.MOD === 'pushtest') {
 if (env.MOD === 'profil') { scrie('cache.enc', await cripteaza(cheie, JSON.stringify(cache))); scrie('stare.json', await stareCuPush()); console.log('Profil salvat.'); process.exit(0); }
 
 const snap = await ruleaza(env, store);
+const complet = !snap.pastrat && (snap.pozitii.length > 0 || snap.golConfirmat);
 // doar o analiză completă de după închidere contează ca „analiza zilei” (una pornită de mână la prânz nu înlocuiește rularea de seară)
-if (snap.mod !== 'intraday' && env.MOD === 'zi' && (PROGRAMAT || oraRo >= 23 || oraRo < 6) && snap.pozitii?.length && !snap.pastrat) cache.ultimaZi = new Date().toISOString();
+if (snap.mod !== 'intraday' && env.MOD === 'zi' && (PROGRAMAT || oraRo >= 23 || oraRo < 6) && complet) cache.ultimaZi = new Date().toISOString();
 scrie('cache.enc', await cripteaza(cheie, JSON.stringify(cache)));
 
 // Fără sume: doar ce trebuie pentru diagnostic și pentru raport.
 if (snap.mod !== 'intraday') {
   scrie('stare.json', JSON.stringify({ generat: new Date().toISOString(), versiune: snap.versiune, conexiuni: snap.conexiuni || {}, erori: snap.erori || [], push: snap.push || await pushInfo(env, store) }, null, 1));
-  if (!snap.pastrat && snap.pozitii?.length) scrie('raport-intrare.json', JSON.stringify(intrareRaport(snap), null, 1));
+  if (complet) scrie('raport-intrare.json', JSON.stringify(intrareRaport(snap), null, 1));
 }
 export function intrareRaport(s) {
   return {
-    generat: s.generat, azi: s.azi, teme: s.teme, valute: s.valute, avertizari: s.avertizari, schimbari: s.schimbari || [],
+    generat: s.generat, azi: s.azi, teme: s.teme, valute: s.valute, schimbari: s.schimbari || [],
+    avertizari: s.totalRON > 0 ? avertizariPortofoliu({list:s.pozitii.filter(p=>!p.virtual), teme:s.teme, total:s.totalRON}, s.profil, {faraSuma:true}) : [],
     paza: s.paza ? { global: s.paza.global, simboluri: s.paza.simboluri } : null,
     planLunii: (() => { const k = s.profil?.contributieTipica, pl = s.planuri?.[k] || []; return pl.map(l => ({ symbol: l.symbol, ponderePct: +(l.suma / k * 100).toFixed(1) })); })(),
     orizontAni: s.profil?.orizontAni ?? null,
-    pozitii: s.pozitii.map(p => ({ symbol: p.symbol, nume: p.name, tema: p.tema, etf: !!p.etf, pondere: +p.pondere.toFixed(1), tinta: +(p.tinta ?? 0).toFixed(1),
+    pozitii: s.pozitii.filter(p=>!p.virtual).map(p => ({ symbol: p.symbol, nume: p.name, tema: p.tema, etf: !!p.etf, pondere: +p.pondere.toFixed(1), tinta: +(p.tinta ?? 0).toFixed(1),
       semnal: p.eticheta, motive: p.motive, atentie: p.atentie, oportunitate: p.oportunitate, rezultate: p.rezultate,
       ind: p.ind ? { r1z: p.ind.r1z, r1l: p.ind.r1l, r3l: p.ind.r3l, rsi: p.ind.rsi, pesteMedia200: p.ind.sma200 ? p.ind.pret > p.ind.sma200 : null } : null })),
   };
@@ -155,4 +158,4 @@ else {
   for (const [k, c] of Object.entries(snap.conexiuni || {})) console.log(`  [${c.stare}] ${k}`);
 }
 for (const e of snap.erori) console.log(`::warning::${e.replace(/[\d.,]+\s*(lei|USD|EUR|\$)/g, '… $1')}`);
-if (snap.pastrat || (snap.mod !== 'intraday' && !snap.pozitii.length)) { console.log(snap.incomplet ? '::error::Datele brokerilor sunt incomplete. Detalii în aplicație, la Setări.' : '::error::Nicio poziție citită. Detalii în aplicație, la Setări.'); process.exitCode = 1; }
+if (snap.mod !== 'intraday' && !complet) { console.log(snap.incomplet ? '::error::Datele brokerilor sunt incomplete. Detalii în aplicație, la Setări.' : '::error::Nicio poziție citită. Detalii în aplicație, la Setări.'); process.exitCode = 1; }

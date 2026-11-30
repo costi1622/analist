@@ -1656,57 +1656,20 @@ html.inchis #cer::before{background:linear-gradient(100deg,#0b102347,#080b17c9),
 [data-view=plan] .pf .tx small{display:block;line-height:1.45;white-space:normal}
 .rp .rp-toc{border-top:1px solid #a8a7ca45;padding-top:12px}
 
-
-/* 0.67 · Reglaje pentru grafice, alocare și harta portofoliului. */
-.cel-accounts{gap:8px}
-.cel-accounts .seg.mini{min-width:0}
-.cel-accounts .eye{flex:none;min-width:44px;min-height:44px;justify-content:center}
-.cel-home .erou .chart{border-radius:var(--r2);background:linear-gradient(180deg,#0a112410,#0a112474)}
-.cel-atlas .gx{display:flex;flex-direction:column;min-width:0}
-.cel-atlas .gxtop{position:static;order:-1;gap:8px;min-height:44px;justify-content:flex-end}
-.cel-atlas .gxd:not(:empty){margin-inline-end:auto}
-.cel-atlas .gxb{min-height:44px;white-space:nowrap}
-.cel-atlas .gx canvas{background:radial-gradient(ellipse at 50% 48%,#090d22ad,transparent 75%)}
-.cel-atlas .cel-detail{gap:10px}
-.pm-actual{
- display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;
- margin:0 0 14px;padding:10px 12px;border:1px solid #9cd5c344;border-radius:var(--r2);
- background:#132438;color:#bce7dc;font-size:var(--t2)
-}
-.pm-actual span{display:inline-flex;align-items:center;gap:7px}
-.pm-actual .ico{width:16px;height:16px;flex:none}
-.pm-actual strong{color:#e2fff6;white-space:nowrap}
-@media(pointer:coarse){.cel-atlas .gx canvas{touch-action:pan-y}}
-@media(max-width:600px){
- .cel-atlas{gap:12px}
- .cel-atlas .gx canvas{height:clamp(238px,67vw,375px)}
- .cel-atlas .cel-metrics>div{align-content:start;gap:4px}
- .cel-atlas .cel-metrics span,.cel-atlas .cel-metrics small{line-height:1.25;overflow-wrap:normal}
- .cel-atlas .cel-detail{min-height:0}
- .cel-home .hero.big{font-size:clamp(1.9rem,9.3vw,2.55rem)}
- .cel-home .perioade{margin-top:12px}
-}
-
 </style>
-<link rel="stylesheet" href="vizual-068.css">
 </head>
 <body>
 <div id="cer" aria-hidden="true"></div>
 <div id="aur" aria-hidden="true"><canvas id="aurc" width="72" height="144"></canvas></div>
 <div id="splash" aria-hidden="true"><div class="spc"><div class="spl"></div><div class="spw">Analist</div><div class="spt">Portofoliu și analiză</div></div></div>
 <header><div class="hrow">
-  <div class="brand"><span id="blogo"></span><div class="bt"><b>Analist</b><button type="button" class="stamp num" id="stare" aria-label="Deschide starea datelor" data-c='["foaieStareDate"]' hidden></button></div></div><span class="pill" id="pill">…</span>
+  <div class="brand"><span id="blogo"></span><div class="bt"><b>Analist</b><span class="stamp num" id="stare"></span></div></div><span class="pill" id="pill">…</span>
   <div class="hact" role="toolbar" aria-label="Acțiuni">
     <button class="ib ha" id="bref" aria-label="Actualizează datele" data-c='["actualizeaza"]'><span class="ni" data-i="refresh"></span><small aria-live="polite">Actualizează</small></button>
     <button class="ib ha" id="blk" aria-label="Blochează aplicația" data-c='["blocheazaAnim","$el"]'><span class="ni" data-i="lacat"></span><small>Blochează</small></button>
     <button class="ib ha" id="bset" aria-label="Setări" data-c='["go","setari"]'><span class="ni" data-i="setari"></span><small>Setări</small></button>
   </div>
-</div><div id="rbar" aria-hidden="true"><i></i></div>
-<section id="actualizare-panou" aria-label="Progresul actualizării" hidden>
-  <div><strong>Actualizare</strong><span id="actualizare-eticheta"></span></div>
-  <progress id="actualizare-etape" aria-label="Etape finalizate"></progress>
-  <small id="actualizare-mesaj" role="status" aria-atomic="true"></small>
-</section></header>
+</div><div id="rbar" aria-hidden="true"><i></i></div></header>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="gIco" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="22" y2="22"><stop offset="0" stop-color="#a8b4ff"/><stop offset="1" stop-color="#81c7b6"/></linearGradient></defs></svg>
 <div id="ptr" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="po" cx="12" cy="12" r="8"/><circle class="pc" cx="12" cy="12" r="3.4"/><g class="pg"><circle class="pp" cx="12" cy="4" r="2.4"/></g></svg></div>
 <main id="v"></main>

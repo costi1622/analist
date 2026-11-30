@@ -1,27 +1,27 @@
 {
- "versiune": "0.48.0",
+ "versiune": "0.48.1",
  "fisiere": {
-  "runner/analiza.js": "d06cfdfb0cad74a505b5a310760d6fa134019a5d7629a5bbe6fa855ef0df4464",
-  "runner/anunta.js": "b00cc23883344ef60e11697df54c83e7f06b9ae18ed50174759fc213d4355574",
-  "runner/config.js": "5f7866e48cf63e8661a767467abedeebaa46d3570bff7cb493195ccebc51592b",
-  "runner/cripteaza-raport.js": "5417351a3be4ae2949e38b82adac9c1143718bef191a995feb467465941a2612",
+  "runner/analiza.js": "319a4b847c8f172975d7f003d1c9f523507bbefc0e4c679635ca659781a095bf",
+  "runner/anunta.js": "10f48bba7dbda5b1c0db0fccbba54f377227708c7ab29be1ff73baa7b1ce0f26",
+  "runner/config.js": "09f68bffe98753260f279d6b5a4082e75817298d7bfac36387b88ae05d6c6376",
+  "runner/cripteaza-raport.js": "e35b232a888c02ed6815d7d8eb58e5bfd463325e366d58d2cb07d562158d8ff7",
   "runner/demo.js": "67ee40706017c44b121d22fe3f2055108110099632807988c6cc89fdedb3c3b9",
-  "runner/engine.js": "911751d3c3af687fe1866a17ab2252b5d6e70c585650609d958c45245ebba583",
+  "runner/engine.js": "fde0f1e1d8ba308e48106a801d98eb43e87251abad364c444f8703ab19f48a81",
   "runner/fcm.js": "90f5017d2e25a12c37cfb65642ee1d33241df9293d7f974d2a2ae7b034d0437f",
-  "runner/notificari.js": "f052b7ffc33936ac8ae7b79563001068b0b61bac355a05e2316e1fcaf827387b",
+  "runner/notificari.js": "b4539acd48757c4d599b591a08b8c7b2609bde5513288cd75491e17cdb1f5f6f",
   "runner/paza.js": "0d177d9b05b7db4ed84b4fc8879710e4946e2a8d01adafd4e1c7385df3ce68ed",
-  "runner/ruleaza.js": "0d29c3f8a5de2c1cd3d6b5ad4c4a28aefffe654871535e1aa5e77466bfd07d89",
+  "runner/ruleaza.js": "b5a857afb28058fa8af2b4b69e5d902b8f2f940989d23f43b7594cb92ab417b5",
   "runner/seif.js": "bc263f6964949d200bad204c5f1ce6e48350850af2dbda5115cf06210c851a84",
-  "runner/sources.js": "87d63806c05fa855033966b64d22ba2f6faca5cb59c1adb65517e910d9f787ec",
+  "runner/sources.js": "8fc0b8640d3317d9a3df7c32182f878fdcf884307e77661072d5218323c252f6",
   "runner/stare.js": "f7bf48bef2e85c988bff2c2886c2130d338c0d4c37d06ffd04d5672a081a51b2",
   "runner/tacute.js": "58a726cb8de44d533555fb3503cc47c693cf91bff68660a36d45497d044c5a8e",
   "runner/webpush.js": "c13c4ad1259e33e9f673f7e2176a8284d015bc546439d993baa3e354400b8b88",
   "package.json": "31ee0b181ac434f3d612cbc9e9b77c154119bfcaa1ffc2d92da86184ef50df0c"
  },
  "workflows": {
-  "actualizeaza.yml": "f60af268f7426fb19855a573e7165182ec769c3b9684b7ad2241df034d39071f",
+  "actualizeaza.yml": "0ef946d42320a2a08fc6fa23a3d1ef663806811208609bb1ce735fd1e0d13b82",
   "analiza.yml": "c122f5d25f198d3748a6d7cf674fba2e16c927562ac393c91f53e310b66491a0",
-  "raport.yml": "59e337c161867ab052c446105c0613758dded128881c21cdb5ecccec28317d38",
+  "raport.yml": "2aef751314beb925da4b5d588df290f74542552a3caf73480678512da4fe1489",
   "reia.yml": "eb77475f6ae7a42cb06355824c9c8df4fbb07df0d1926ee11004e3253e5e855d"
  }
 }

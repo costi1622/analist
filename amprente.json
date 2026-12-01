@@ -19,7 +19,7 @@
   "runner/webpush.js": "52ae0cd797293f19b2606b29c417322570534b438ab3ef79a7f1733d123d76d3",
   "package.json": "47c7df350ea09b291f5e2dc3033ea167486477abb678bf6524b1450bd156e07b",
   ".github/workflows/actualizeaza.yml": "0ef946d42320a2a08fc6fa23a3d1ef663806811208609bb1ce735fd1e0d13b82",
-  ".github/workflows/analiza.yml": "c122f5d25f198d3748a6d7cf674fba2e16c927562ac393c91f53e310b66491a0",
+  ".github/workflows/analiza.yml": "47f1c022be09cccd64c4bcdea3fed7fe9546130d4c42e699738cde069b5827ac",
   ".github/workflows/inflatie.yml": "076b9df9040ebdc44c553a485dc680eb0bf2c3c79815d04f2509e2514d0ef6a5",
   ".github/workflows/raport.yml": "2aef751314beb925da4b5d588df290f74542552a3caf73480678512da4fe1489",
   ".github/workflows/reia.yml": "eb77475f6ae7a42cb06355824c9c8df4fbb07df0d1926ee11004e3253e5e855d"

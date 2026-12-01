@@ -3,10 +3,11 @@ name: Raportul de dimineață
 # Generează raportul în GitHub Actions. Un push extern rămâne compatibil.
 on:
   schedule:
-    - cron: '17 7 * * 1-5'
-      timezone: Europe/Bucharest
-    - cron: '47 8 * * 1-5'
-      timezone: Europe/Bucharest
+    # 07:17 și 08:47 în București, cu perechi UTC pentru ora de vară și de iarnă.
+    - cron: '17 4 * * 1-5'
+    - cron: '17 5 * * 1-5'
+    - cron: '47 5 * * 1-5'
+    - cron: '47 6 * * 1-5'
   workflow_dispatch:
     inputs:
       regenereaza:
@@ -29,18 +30,37 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Programul din București
+        id: program
+        env:
+          EVENIMENT: ${{ github.event_name }}
+          CRON: ${{ github.event.schedule }}
+          TZ: Europe/Bucharest
+        run: |
+          node <<'JS'
+          const { appendFileSync } = require('node:fs');
+          let ruleaza = true;
+          if (process.env.EVENIMENT === 'schedule') {
+            const [minut, oraUtc] = process.env.CRON.split(/\s+/).map(Number);
+            const oraLocala = oraUtc - new Date().getTimezoneOffset() / 60;
+            ruleaza = (minut === 17 && oraLocala === 7) || (minut === 47 && oraLocala === 8);
+          }
+          appendFileSync(process.env.GITHUB_OUTPUT, 'ruleaza=' + ruleaza + '\n');
+          JS
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        if: steps.program.outputs.ruleaza == 'true'
         with:
           ref: main
           fetch-depth: 1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.program.outputs.ruleaza == 'true'
         with:
           node-version: 22
       - name: Generează raportul criptat
-        id: genereaza
-        if: github.event_name != 'push'
+        if: steps.program.outputs.ruleaza == 'true' && github.event_name != 'push'
         env:
           FINNHUB_KEY: ${{ secrets.FINNHUB_KEY }}
+          STIRI_FINNHUB: ${{ vars.RAPORT_STIRI_FINNHUB }}
           REGENEREAZA: ${{ inputs.regenereaza }}
         run: |
           node --input-type=module <<'JS'
@@ -51,15 +71,17 @@ jobs:
           const acum = new Date();
           const zona = 'Europe/Bucharest';
           const iso = d => new Intl.DateTimeFormat('sv-SE', {timeZone: zona, year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
-          const azi = iso(acum), dataTitlu = new Intl.DateTimeFormat('ro-RO', {timeZone:zona,day:'numeric',month:'short',year:'numeric'}).format(acum);
+          const azi = iso(acum);
           const vechi = 'rapoarte/'+azi+'.enc';
           if (fs.existsSync(vechi) && fs.existsSync('rapoarte/ultimul.enc') &&
               fs.readFileSync(vechi).equals(fs.readFileSync('rapoarte/ultimul.enc')) && process.env.REGENEREAZA !== 'true') {
             console.log('Raportul de azi există deja.');
             process.exit(0);
           }
+          if (!fs.existsSync('date/raport-intrare.json')) throw new Error('Lipsește date/raport-intrare.json. Rulează întâi analiza completă.');
+          if (!fs.existsSync('date/cheie-publica.pem')) throw new Error('Lipsește cheia publică pentru raport. Rulează testul conexiunii de pe telefonul principal.');
           const date = JSON.parse(fs.readFileSync('date/raport-intrare.json','utf8'));
-          if (!Array.isArray(date.pozitii) || !date.pozitii.length || !Number.isFinite(Date.parse(date.generat))) throw new Error('Intrarea raportului lipsește sau nu este validă.');
+          if (!Array.isArray(date.pozitii) || !Number.isFinite(Date.parse(date.generat))) throw new Error('Intrarea raportului nu este validă. Rulează din nou analiza completă.');
           const pem = fs.readFileSync('date/cheie-publica.pem','utf8');
           const varsta = acum.getTime()-Date.parse(date.generat);
           if (varsta < -3600000) throw new Error('Data analizei este în viitor.');
@@ -68,13 +90,14 @@ jobs:
           const procent = v => typeof v==='number' && Number.isFinite(v) ? new Intl.NumberFormat('ro-RO',{maximumFractionDigits:1}).format(v)+'%' : 'indisponibil';
           const sigurMotiv = v => !/\b(?:lei|RON|USD|EUR)\b|[$€]/i.test(String(v));
           const pozitii = [...date.pozitii].filter(p=>p && typeof p.symbol==='string').sort((a,b)=>(b.pondere||0)-(a.pondere||0));
-          if (!pozitii.length) throw new Error('Nicio poziție validă pentru raport.');
+          if (date.pozitii.length && !pozitii.length) throw new Error('Lista de simboluri din intrarea raportului nu este validă.');
           const sectoare = Object.entries(date.teme||{}).filter(([,v])=>typeof v==='number'&&Number.isFinite(v)).sort((a,b)=>b[1]-a[1]);
           const semnale = pozitii.filter(p=>/verific|reechilibr|așteapt|asteapt|nu mai adaug/i.test(p.semnal||'') || p.oportunitate);
           const zile = n => iso(new Date(acum.getTime()+n*86400000));
-          const raport = ['# Raport '+dataTitlu, '## Pe scurt',
+          const raport = ['# Raport '+azi, '## Pe scurt',
             '- **Analiză din '+curat(date.azi||iso(new Date(date.generat)))+'.** '+(vechiDate?'Datele au peste 4 zile. Raportul nu extrapolează semnale vechi.':'Raport automat pe baza ultimei analize disponibile.')];
           if (!vechiDate) {
+            if (!pozitii.length) raport.push('- **Ultima analiză nu are poziții deschise.**');
             raport.push('- **'+semnale.length+' poziții de urmărit.** '+(semnale.length?semnale.slice(0,4).map(p=>curat(p.symbol)+' ('+curat(p.semnal||'oportunitate')+')').join(', ')+'.':'Motorul nu indică poziții de verificat.'));
             if (sectoare.length) raport.push('- **Sectorul principal: '+curat(sectoare[0][0])+'.** Pondere '+procent(sectoare[0][1])+'.');
             raport.push('## Semnale');
@@ -92,7 +115,8 @@ jobs:
             }
             raport.push('## Știri care contează');
             const eligibile = [...new Set(pozitii.filter(p=>!p.etf && /^[A-Z][A-Z0-9-]{0,9}$/.test(p.symbol)).map(p=>p.symbol))];
-            const cheie = process.env.FINNHUB_KEY;
+            const stiriActivate = process.env.STIRI_FINNHUB === 'true';
+            const cheie = stiriActivate ? process.env.FINNHUB_KEY : '';
             const stiri = [], esecuri = [];
             if (cheie && eligibile.length) {
               const elibereaza = pazaRetea([],[]);
@@ -124,9 +148,9 @@ jobs:
               vazute.add(x.link);vazute.add(x.titlu);peCompanie.add(x.symbol);alese.push(x);
               if(alese.length===8)break;
             }
-            if(alese.length) raport.push(...alese.map(x=>'- **'+x.symbol+'.** '+x.titlu+' · '+new Date(x.t*1000).toISOString().slice(0,10)+' · ['+x.sursa+']('+x.link+')'));
-            else raport.push('- '+(!cheie?'Cheia sursei de știri nu este disponibilă.':!eligibile.length?'Nu există simboluri acoperite de această sursă.':esecuri.length?'Sursa de știri nu a oferit suficiente date verificabile.':'Sursa nu a returnat știri în intervalul verificat.'));
-            raport.push('Acoperire: companii listate în SUA. Titlurile sunt din sursă, fără o evaluare automată a impactului asupra semnalelor.');
+            if(alese.length) raport.push(...alese.map(x=>'- **'+x.symbol+'.** '+x.titlu+' ['+x.sursa+']('+x.link+')'));
+            else raport.push('- '+(!stiriActivate?'Preluarea automată a știrilor este dezactivată.':!cheie?'Cheia sursei de știri nu este disponibilă.':!eligibile.length?'Nu există simboluri acoperite de această sursă.':esecuri.length?'Sursa de știri nu a oferit suficiente date verificabile.':'Sursa nu a returnat știri în intervalul verificat.'));
+            if (stiriActivate) raport.push('Acoperire: companii listate în SUA. Titlurile sunt din sursă, fără o evaluare automată a impactului asupra semnalelor.');
             if(esecuri.length) raport.push('Date de știri indisponibile pentru '+esecuri.length+' companii.');
             raport.push('## Riscul portofoliului',...sectoare.slice(0,4).map(([k,v])=>'- '+curat(k)+': '+procent(v)+'.'));
             raport.push('## De urmărit');
@@ -141,7 +165,7 @@ jobs:
           console.log('Raportul criptat a fost generat.');
           JS
       - name: Publică raportul criptat
-        if: github.event_name != 'push'
+        if: steps.program.outputs.ruleaza == 'true' && github.event_name != 'push'
         run: |
           git config user.name "analist-bot"
           git config user.email "analist-bot@users.noreply.github.com"
@@ -151,12 +175,14 @@ jobs:
           git pull --rebase origin main
           git push
       - name: Anunță raportul
+        if: steps.program.outputs.ruleaza == 'true'
         env:
           DATA_KEY: ${{ secrets.DATA_KEY }}
           FCM_CONT: ${{ secrets.FCM_CONT }}
           APP_URL: https://costi1622.github.io/analist/
         run: node runner/anunta.js raport
       - name: Salvează jurnalul notificărilor
+        if: steps.program.outputs.ruleaza == 'true'
         run: |
           git config user.name "analist-bot"
           git config user.email "analist-bot@users.noreply.github.com"

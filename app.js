@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.67.3';
+const APP_VER = '0.67.4';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -880,6 +880,7 @@ function render(){
   // pe aceeași pagină (perioada 1L/3L/6L/1A, contul, date noi) se desenează imediat: altfel graficul clipea un cadru gol.
   if (inelAnterior) animaInelPlan(v, inelAnterior);
   panouri(v); if (intra) graficeDupaCadru(); else { cancelAnimationFrame(GR_RAF); GR_RAF = 0; montaGrafice(); } countUp(); animaOdo(); stareZi(); iconiteSectiuni(); animaAlocare(); opresteIlustratii(v); if (intra) esalon(v); requestAnimationFrame(muta);
+  if (VIEW==='azi') requestAnimationFrame(()=>actualizeazaCarusel($('car')));
   if (VIEW === 'noutati') { intraNoutati(); if (intra) filtreVizibile(); } else { if (NOUT_ANT !== null) NOUT_ANT = null; bulinaNout(); }
   if (VIEW==='azi' && incepator() && !S.turVazut && !render.tur) { render.tur = true; tur.t = setTimeout(()=>{ if (VIEW==='azi' && !$('sheet').classList.contains('on')) tur(0); }, 1200); }
 }
@@ -2081,24 +2082,33 @@ function planFacut(){
 }
 
 // ===== Ora surselor + verificarea sumelor =====
+function stareVerificare(v){
+  const e = v?.etoro;
+  if (v?.t212?.ok===false || e?.abatereTotal || e?.abateri?.length || Math.abs(e?.difPct)>3) return 'abateri';
+  return v?.ok===true ? 'ok' : 'partial';
+}
 function surseLinie(){
   const o = SNAP.ora || {}, v = SNAP.verificare, ora = iso => iso ? new Date(iso).toLocaleTimeString('ro-RO',{hour:'2-digit',minute:'2-digit'}) : null;
   const parti = [o.t212&&`Trading 212 ${ora(o.t212)}`, o.etoro&&`eToro ${ora(o.etoro)}`, o.bnr&&`BNR ${ziRo(o.bnr,false)}`, o.preturi&&`prețuri ${ziRo(o.preturi,false)}`].filter(Boolean);
   if (!parti.length && !v) return '';
-  const badge = !v ? '' : v.ok && !SNAP.bunSimt?.length ? `<button class="link" style="color:var(--pos);font-size:var(--t1)" data-c="${A('verificare')}">✓ verificat cu brokerii</button>` : `<button class="link" style="color:var(--warn);font-size:var(--t1)" data-c="${A('verificare')}">⚠ diferență față de broker</button>`;
+  const stare = stareVerificare(v), ok = stare==='ok' && !SNAP.bunSimt?.length;
+  const eticheta = stare==='abateri'?'⚠ Diferențe de verificat':stare==='partial'?'Verificare parțială':ok?'✓ Verificat cu brokerii':'Detalii de verificat';
+  const badge = !v ? '' : `<button class="link" style="color:var(${ok?'--pos':'--warn'});font-size:var(--t1)" data-c="${A('verificare')}">${eticheta}</button>`;
   return `<div class="surse num">${parti.map(x=>`<span class="sch">${esc(x)}</span>`).join('')}${badge}</div>`;
 }
 function verificare(){
-  const v = SNAP.verificare || {}, t = v.t212, e = v.etoro;
+  const v = SNAP.verificare || {}, t = v.t212, e = v.etoro, stare = stareVerificare(v);
   openSheet(`${capFoaie('scut','Verificarea sumelor','cum se potrivesc cifrele','--pos')}
   <div class="sub" style="margin-bottom:12px">La fiecare analiză, suma calculată de aplicație e comparată cu cea raportată de broker. Așa se vede imediat o poziție lipsă sau numărată greșit.</div>
   ${t?`<div class="kv num"><span>Trading 212, calculat</span><span>${lei(t.calculat)}</span><span>Trading 212, raportat de broker</span><span>${lei(t.raportat)}</span>
     <span>Diferență</span><span class="${t.ok?'pos':'neg'}">${sg(t.difPct,2)}% ${t.ok?'✓':'⚠'}</span></div>`:'<div class="sub">Trading 212: soldul nu a putut fi citit la ultima analiză.</div>'}
   ${e?`<div class="kv num" style="margin-top:12px"><span>eToro, poziții citite</span><span>${e.pozitii}</span><span>Nerecunoscute</span><span class="${e.nerecunoscute.length?'neg':'pos'}">${e.nerecunoscute.length?esc(e.nerecunoscute.join(', ')):'niciuna ✓'}</span>
     ${e.raportatUSD!=null?`<span>eToro, unități × preț</span><span>$${nf(e.calculatUSD)}</span><span>eToro, raportat de API</span><span>$${nf(e.raportatUSD)}</span><span>Diferență</span><span class="${Math.abs(e.difPct)<=3?'pos':'neg'}">${sg(e.difPct,2)}%</span>`:''}</div>
-    ${e.raportatUSD!=null?'<div class="sub" style="margin-top:4px">Totalul folosește valoarea raportată de eToro. Calculul unități × preț este afișat separat, pentru pozițiile comparabile.</div>':''}`:''}
+    ${e.raportatUSD!=null?`<div class="sub" style="margin-top:4px">Totalul folosește valoarea raportată de eToro. Comparația după unități și preț acoperă ${Number.isFinite(e.comparate)?`${e.comparate} din ${e.pozitii} poziții`:'pozițiile cu date comparabile'}.</div>`:''}
+    ${e.necomparabile?.length?`<div class="sub" style="margin-top:8px">Fără date comparabile: ${esc(e.necomparabile.join(', '))}. Valorile raportate de broker rămân incluse.</div>`:''}
+    ${e.abateri?.length?`<div class="sub" style="margin-top:8px">Abateri pe poziții: ${e.abateri.map(x=>`${esc(x.symbol)} (${sg(x.difPct,2)}%)`).join(', ')}.</div>`:''}`:''}
   ${SNAP.bunSimt?`<div class="lbl" style="margin-top:16px">Verificări de bun-simț</div>${SNAP.bunSimt.length?SNAP.bunSimt.map(x=>`<div class="al warn" style="margin-top:8px">${esc(x.text)}</div>`).join(''):'<div class="sub" style="margin-top:4px;color:var(--pos)">✓ Totul se leagă: valori, costuri, cursuri, ponderi, mișcarea față de ieri.</div>'}`:''}
-  ${v.ok===false?`<div class="al err" style="margin-top:12px">Dacă diferența persistă două zile, trimite-mi o captură: probabil o acțiune nouă trebuie adăugată în maparea simbolurilor.</div>`:''}
+  ${stare==='abateri'?'<div class="al err" style="margin-top:12px">O diferență depășește toleranța verificării. Compară pozițiile indicate și ora cotațiilor cu datele din broker.</div>':stare==='partial'?'<div class="sub" style="margin-top:12px">Acoperirea verificării este incompletă.</div>':''}
   <button class="btn ghost" style="margin-top:16px" data-c="${A('closeSheet')}">Închide</button>`);
 }
 
@@ -2341,11 +2351,11 @@ function harta(poz){
   const placi = squarify(it,0,0,W,H).map(o=>{ const {x,y,w,h} = o, m = o.rest ? o.m : MISC(o.p), [c1,c2] = culoare(m);
     const mare = w>=120 && h>=96, mediu = w>=64 && h>=52, poz2 = `left:calc(${x/W*100}% + 2px);top:calc(${y/H*100}% + 2px);width:calc(${w/W*100}% - 4px);height:calc(${h/H*100}% - 4px);--c1:${c1};--c2:${c2}`;
     if (o.rest) return `<button class="pl rest${mediu?'':' mic'}" style="${poz2}" data-c="${A('hartaRest')}" aria-label="Încă ${o.rest.length} poziții mici"><b>+${o.rest.length}</b>${mediu?`<span class="num">${sg(m,1)}%</span>${h>=84?'<small>poziții mici</small>':''}`:''}</button>`;
-    const p = o.p, l = mare ? sigla(p) : '', ser = mare ? p.serie?.c?.slice(-22) : null;
+    const p = o.p, ser = mare ? p.serie?.c?.slice(-22) : null;
     let sp = ''; if (ser?.length > 2) { const lo = Math.min(...ser), hi = Math.max(...ser), X = i=>i/(ser.length-1)*100, Y = v=>38-34*((v-lo)/((hi-lo)||1));
       const d = ser.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join(''); sp = `<svg class="psp" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="${d}L100 40L0 40Z"/><path class="l" d="${d}"/></svg>`; }
-    return `<button class="pl${mare?' mare':mediu?'':' mic'}" style="${poz2}" data-c="${A('detaliu',p.symbol)}" aria-label="${esc(p.symbol)} ${sg(m,2)}%">${sp}
-      <span class="pt">${l?`<img src="${l}" alt="">`:''}<b>${esc(p.symbol.replace(/\..*$/,''))}</b></span>
+    return `<button class="pl${mare?' mare':mediu?'':' mic'}${w<47?' ingusta':''}" style="${poz2}" data-c="${A('detaliu',p.symbol)}" title="${esc(p.symbol)}" aria-label="${esc(p.symbol)}${m==null?'':` ${sg(m,2)}%`}">${sp}
+      <span class="pt">${avatar(p,'tm-av')}<b>${esc(p.symbol.replace(/\..*$/,''))}</b></span>
       ${mediu?`<span class="pj"><span class="num pv">${m==null?'':sg(m,1)+'%'}</span>${mare?`<small class="num">${S.privat?'•••':nf(p.valueRON,0)+' lei'} · ${nf(p.valueRON/tot*100,1)}%</small>`:''}</span>`:''}</button>`; }).join('');
   return `<div class="tmap2" data-noswipe style="height:${H}px">${placi}</div>
     <div class="tleg"><span class="num">−3%</span><i></i><span class="num">+3%</span><small>Suprafața arată valoarea. Culoarea arată variația zilei.</small></div>`;
@@ -2393,11 +2403,20 @@ function deStiutHTML(){
       <p>${link(x.text)}</p></div>`).join('')}</div>
   ${c.length>1?`<div class="dots" id="dots">${c.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>`:''}`;
 }
-// Punctele de sub „Riscuri și praguri”: urmăresc cartonașul din mijloc (regulile de securitate nu permit cod în HTML, deci ascultăm aici).
-function cartonasActiv(car){ const r = car.getBoundingClientRect(), mij = r.left + r.width/2; let best = 0, dist = Infinity;
+// Pe ecrane late se văd mai multe carduri odată. La capete punctele marchează începutul și sfârșitul derulării.
+function cartonasActiv(car){
+  if (car.scrollLeft<=1) return 0;
+  if (car.scrollWidth-car.clientWidth-car.scrollLeft<=1) return Math.max(0,car.children.length-1);
+  const r = car.getBoundingClientRect(), mij = r.left + r.width/2; let best = 0, dist = Infinity;
   [...car.children].forEach((c,k)=>{ const b = c.getBoundingClientRect(), d = Math.abs(b.left + b.width/2 - mij); if (d < dist) { dist = d; best = k; } }); return best; }
-document.addEventListener('scroll', e => { const car = e.target; if (car?.id !== 'car') return; const i = cartonasActiv(car);
-  document.querySelectorAll('#dots i').forEach((d,k)=>d.classList.toggle('on', k===i)); }, { capture:true, passive:true });
+function actualizeazaCarusel(car){
+  const dots = $('dots'); if (!car || !dots) return;
+  dots.hidden = car.scrollWidth-car.clientWidth<=1;
+  const i = cartonasActiv(car);
+  [...dots.children].forEach((d,k)=>d.classList.toggle('on',k===i));
+}
+document.addEventListener('scroll', e => { if (e.target?.id==='car') actualizeazaCarusel(e.target); }, {capture:true, passive:true});
+addEventListener('resize',()=>actualizeazaCarusel($('car')));
 // atingi rândul de puncte: merge la cel mai apropiat punct (tot rândul e țintă, punctele sunt prea mici pentru deget)
 // Pe telefon, ca o aplicație: apăsarea lungă nu deschide meniul browserului și nu selectează text (în afară de câmpuri și coduri de copiat).
 // v0.47: „.sel” era și clasa notificării alese în Noutăți: cardul ales devenea selectabil. Acum: „.textliber”, doar pentru coduri.
@@ -2424,7 +2443,11 @@ document.addEventListener('click', e => { const r = e.target.closest?.('#dots');
     const opreste = ev => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click', opreste, { capture: true, once: true }); setTimeout(() => removeEventListener('click', opreste, { capture: true }), 60); };
   document.addEventListener('pointerup', gata); document.addEventListener('pointercancel', gata);
 })();
-function mergiCartonas(i){ const car = $('car'), c = car?.children[i]; if (!c) return; car.scrollTo({ left: c.offsetLeft - (car.clientWidth - c.offsetWidth)/2, behavior:'smooth' }); }
+function mergiCartonas(i){
+  const car = $('car'), c = car?.children[i]; if (!c) return;
+  const r = c.getBoundingClientRect(), stanga = car.scrollLeft + r.left - car.getBoundingClientRect().left - (car.clientWidth-r.width)/2;
+  car.scrollTo({left:i===0?0:i===car.children.length-1?car.scrollWidth-car.clientWidth:stanga,behavior:miscareRedusa()?'auto':'smooth'});
+}
 function spark(v){
   if(!v||v.length<2) return '<span></span>';
   const W=70,H=28,lo=Math.min(...v),hi=Math.max(...v),X=i=>i/(v.length-1)*(W-4)+2,Y=x=>H-3-(H-6)*((x-lo)/((hi-lo)||1));
@@ -2747,7 +2770,7 @@ function vPlan(){
     ${pr.tintaETFProprie && pr.tintaETF < pr.tintaETFRecomandat-15 ? `<div class="al" style="margin:8px 0 0">Cu ${pr.tintaETF}% în ETF, portofoliul depinde mai mult de acțiunile alese de tine: crește mai mult în anii buni, dar scade mai tare în crize. Plafoanele pe acțiune și pe sector rămân.</div>`:''}
     <div class="row" style="margin-top:20px"><span class="lbl">Cum împart banii lunii</span></div>
     <div class="seg" role="group" aria-label="Cum împart banii lunii" style="margin-top:8px">${[['echilibrat','Echilibrat'],['tinte','Doar spre ținte']].map(([k,t])=>`<button class="${(e.impartire||'echilibrat')===k?'on':''}" aria-pressed="${(e.impartire||'echilibrat')===k}" data-c="${A('setImpartire',k)}">${t}</button>`).join('')}</div>
-    <div class="sub">${(e.impartire||'echilibrat')==='echilibrat'?'ETF-ul primește ținta lui plus jumătate din cât îi lipsește, iar restul merge la una sau două acțiuni sub țintă. Ajungi mai încet la ținta ETF, dar cumperi și acțiunile tale.':'Toți banii merg la ce e cel mai departe de țintă. Ajungi cel mai repede la ținte, dar de multe ori cumperi un singur lucru pe lună.'}</div>
+    <div class="sub">${(e.impartire||'echilibrat')==='echilibrat'?'Când ETF-ul e sub țintă, primește o parte din buget. Restul se împarte între acțiunile eligibile în funcție de bugetul disponibil, tranșa minimă și plafoane.':'Banii merg către pozițiile cele mai departe de țintă, în maximum două cumpărări pe lună.'}</div>
     <div class="tier num"><div><b>${pr.tintaETF}%</b><span>ETF global</span></div><div><b>${pr.maxActiune}%</b><span>maxim pe acțiune</span></div><div><b>${pr.maxTema}%</b><span>maxim pe sector</span></div></div>
     <div class="sub" style="margin-top:12px;font-size:var(--t2);line-height:1.55;color:var(--ink2)">Orizont ${esc(pr.treapta)}. ${esc(TREPTE_TEXT[pr.treapta]||'')}</div>
     ${ED?`<div class="acts" style="display:flex;gap:8px;margin-top:16px"><button class="btn" style="flex:1" data-c="${A('salveazaProfil')}">Salvează</button><button class="btn ghost" style="flex:1" data-c="${A('renuntaProfil')}">Renunță</button></div>`:''}
@@ -3218,10 +3241,12 @@ function alocareDate(pr){
   const teme = {}; for (const p of list) { const k = p.etf ? 'ETF' : p.tema; (teme[k] ||= {acum:0, tinta:0, n:k==='ETF'?'ETF global':p.tema}); teme[k].acum += p.pondere||0; teme[k].tinta += t[p.symbol]||0; }
   if (!teme.ETF) teme.ETF = {acum:0,tinta:pr.tintaETF,n:'ETF-uri (fără instrument selectat)'};
   const rezervat = Math.max(0,100-Object.values(teme).reduce((a,v)=>a+v.tinta,0));
-  teme.neatribuita = {acum:0,tinta:rezervat,n:'Țintă neatribuită'};
+  teme.neatribuita = {acum:0,tinta:rezervat,n:'Pondere țintă liberă'};
   const ord = Object.entries(teme).sort((a,b)=>(b[0]==='ETF')-(a[0]==='ETF') || (a[0]==='neatribuita')-(b[0]==='neatribuita') || b[1].acum-a[1].acum);
   return ord.map(([k,v],i)=>({k,...v,c:k==='ETF'?'--acc':k==='neatribuita'?'--line':['--s2','--s3','--s4','--s5','--reechilibreaza','--opor','--asteapta'][(i-1)%7]}));
 }
+const alocareVizibila = x => x.k!=='neatribuita' || x.tinta>=0.05;
+const textTintaLibera = 'Procent rămas din ținta de 100%, după ținta ETF și plafoanele pe poziții. Bugetul lunar se calculează separat.';
 const ALOC_R = {e:76, i:58}, ALOC_C = r => 2*Math.PI*r;
 function arce(b, camp, r){ const C=ALOC_C(r); let st=0;
   return b.map(x=>{ const len=Math.max(x[camp],0)/100*C, gap=len>4?2.5:0, o={len:Math.max(len-gap,0), off:-st}; st+=len; return o; }); }
@@ -3236,7 +3261,8 @@ function alocareHTML(pr, s){
       ${b.map((x,k)=>seg(E[k],x.k,ALOC_R.e,'e',x,prev?.E?.[k])).join('')}${b.map((x,k)=>seg(I[k],x.k,ALOC_R.i,'i',x,prev?.I?.[k])).join('')}
       <text x="100" y="94" text-anchor="middle" class="fd" font-size="26" font-weight="700" fill="var(--ink)" id="alC">${nf(et?.acum||0,0)}%</text>
       <text x="100" y="114" text-anchor="middle" font-size="12" fill="var(--mut)" id="alT">ETF · ținta ${pr.tintaETF}%</text></svg>
-    <div class="alleg">${b.map(x=>`<div class="ali" data-k="${esc(x.k)}"><i style="background:var(${x.c})"></i><span>${esc(x.n)}</span><b class="num"><span class="mut">${nf(x.acum,1)}%</span> → <span class="alt">${nf(x.tinta,1)}%</span></b></div>`).join('')}</div></div>
+    <div class="alleg">${b.map(x=>`<div class="ali" data-k="${esc(x.k)}" ${alocareVizibila(x)?'':'hidden'}><i style="background:var(${x.c})"></i><span>${esc(x.n)}</span><b class="num"><span class="mut">${nf(x.acum,1)}%</span> → <span class="alt">${nf(x.tinta,1)}%</span></b></div>`).join('')}</div></div>
+    <div class="sub" id="alLibera" style="margin-top:8px" ${b.some(x=>x.k==='neatribuita' && alocareVizibila(x))?'':'hidden'}>${textTintaLibera}</div>
     <div class="row" style="margin-top:12px"><span class="sub" id="alL">${luni==null?`Ținta de ${pr.tintaETF}% se atinge doar vânzând acțiuni.`:luni?`La ${s} ${de(s)}lei pe lună, toți în ETF: <b class="ink2">~${luni} ${de(luni)}${luni===1?'lună':'luni'}</b> până la ținta ETF.`:'ETF-ul e la țintă: banii noi se împart după ținte.'}</span></div>
     <div class="sub" style="margin-top:4px;font-size:var(--t1)">Inelul exterior e ținta, cel interior e acum. Trage glisoarele de mai sus și vezi cum se schimbă.</div></div>`;
 }
@@ -3247,7 +3273,8 @@ function alocareLive(v){
   if (!M || !document.querySelector('.alsvg')) return;
   const u = {...(ED||profilUser()), tintaETF:+v}, pr = M.derivaProfil(u,ziBucuresti()), b = alocareDate(pr), E = arce(b,'tinta',ALOC_R.e);
   b.forEach((x,k)=>{ const c=document.querySelector(`.alsvg .arc.e[data-k="${CSS.escape(x.k)}"]`); if(c){ c.setAttribute('stroke-dasharray',`${E[k].len.toFixed(2)} ${ALOC_C(ALOC_R.e).toFixed(2)}`); c.setAttribute('stroke-dashoffset',E[k].off.toFixed(2)); }
-    const l=document.querySelector(`.ali[data-k="${CSS.escape(x.k)}"] .alt`); if(l) l.textContent=nf(x.tinta,1)+'%'; });
+    const l=document.querySelector(`.ali[data-k="${CSS.escape(x.k)}"]`); if(l){l.hidden=!alocareVizibila(x);l.querySelector('.alt').textContent=nf(x.tinta,1)+'%';} });
+  $('alLibera').hidden = !b.some(x=>x.k==='neatribuita' && alocareVizibila(x));
   $('alT').textContent = `ETF · ținta ${pr.tintaETF}%`;
   const etf = SNAP.pozitii.filter(p=>p.etf).reduce((a,p)=>a+p.valueRON,0), s = pr.contributieTipica, luni = M.luniPanaLaTinta(etf, SNAP.totalRON, pr, s);
   $('alL').innerHTML = luni==null?`Ținta de ${pr.tintaETF}% se atinge doar vânzând acțiuni.`:luni?`La ${s} ${de(s)}lei pe lună, toți în ETF: <b class="ink2">~${luni} ${de(luni)}${luni===1?'lună':'luni'}</b> până la ținta ETF.`:'ETF-ul e la țintă: banii noi se împart după ținte.';
@@ -3424,9 +3451,10 @@ function sectiuniAnaliza(){
   h += `<div class="sec"><h2>Alocare: acum și ținta ${q('alocare')}</h2></div><div class="card">
     <div class="row sub"><span>Acum</span></div>${bar('acum')}
     <div class="row sub" style="margin-top:8px"><span>Ținta ta</span></div>${bar('tinta')}
-    <div style="margin-top:12px">${alocare.map(b=>{const a=b.acum,t=b.tinta,over=b.k!=='ETF'&&a>pr.maxTema;return `<div class="row" style="padding:4px 0;font-size:var(--t2);border-bottom:1px solid var(--line)">
+    <div style="margin-top:12px">${alocare.filter(alocareVizibila).map(b=>{const a=b.acum,t=b.tinta,over=b.k!=='ETF'&&a>pr.maxTema;return `<div class="row" style="padding:4px 0;font-size:var(--t2);border-bottom:1px solid var(--line)">
       <span style="display:flex;align-items:center;gap:8px;min-width:0"><i style="width:10px;height:10px;border-radius:3px;background:var(${b.c});flex:none"></i><span>${esc(b.n)}</span></span>
       <span class="num" style="white-space:nowrap"><b class="${over?'neg':''}">${nf(a,1)}%</b> <span class="mut">/ ${nf(t,1)}%</span></span></div>`}).join('')}</div>
+    ${alocare.some(x=>x.k==='neatribuita'&&alocareVizibila(x))?`<div class="sub" style="margin-top:8px">${textTintaLibera}</div>`:''}
 </div>`;
   O.alocare=h; h='';
   // 6) Pe ultimul an, față de VWCE
@@ -3965,7 +3993,7 @@ function vAnaliza(){
     ${tile('jurnal','lista','Deciziile tale', String(nJ), nJ===1?'notă sau tranzacție':'note și tranzacții')}
     ${(()=>{ const j=SNAP.jurnalSemnale, m=j?.nivele?.merita?.t3, n=j?.nivele?.nu?.t3;
       return tile('nimerit','trofeu','Istoricul semnalelor', m&&n?`${sg(m.medie-n.medie,1)} <small>pp</small>`:j?`${j.intrari} <small>verdicte</small>`:'–',
-        m&&n?'„Merită” față de „Nu acum”, după 3 luni':j?.primeleRezultate?`primele rezultate: ${ziRo(j.primeleRezultate,false)}`:'apare după prima analiză nouă','','lat'); })()}
+        m&&n?`„Merită” față de „Nu acum” · ${m.n} / ${n.n} cazuri`:j?.primeleRezultate?jurnalTermen(j):'În așteptarea rezultatelor','','lat'); })()}
   </div>`;
   const file = ANA_FILE.filter(([k]) => G[k]);
   if (!file.some(([k]) => k === ANA_TAB)) ANA_TAB = file[0]?.[0] || 'bani';
@@ -3981,17 +4009,25 @@ function setAnaTab(k){ if (!ANA_FILE.some(([x]) => x === k) || k === ANA_TAB) re
   document.querySelectorAll('#v .atabs button').forEach(b => { const on = b.dataset.c?.includes('"'+k+'"'); b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   document.querySelectorAll('#v .atab').forEach(p => { p.hidden = p.dataset.k !== k; if (!p.hidden) p.animate?.([{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:220,easing:'ease-out'}); }); }
 // v0.45: jurnalul semnalelor. Fiecare verdict „Merită acum?” e notat cu prețul zilei; după 3 și 6 luni se vede ce a urmat.
+function jurnalTermen(j){
+  const d = j?.primeleRezultate;
+  return d ? (d>ziBucuresti()?`Primele semnale devin eligibile pe ${ziLunga(d)}.`:`Semnale eligibile din ${ziLunga(d)}. Se așteaptă cotațiile de închidere.`) : 'Încă nu sunt rezultate la 3 luni.';
+}
 function nimeritHTML(){
   const j = SNAP?.jurnalSemnale, h = `<div class="sec" style="margin-top:8px"><h2>Istoricul semnalelor</h2></div>`;
-  if (!j) return h + `<div class="card sub" style="line-height:1.55">Apare după prima analiză cu versiunea 0.45. De atunci, fiecare verdict „Merită acum?” e notat cu prețul zilei, iar după 3 și 6 luni vezi ce a urmat.</div>`;
+  if (!j?.intrari) return h + `<div class="card sub" style="line-height:1.55">Jurnalul se completează în analizele care au cotații de închidere. Rezultatele se măsoară după aproximativ 3 și 6 luni.</div>`;
   const N = [['merita','Merită'],['poate','Poate, cu o sumă mică'],['asteapta','Mai așteaptă'],['nu','Nu acum']];
   const are = t => N.some(([k])=>j.nivele?.[k]?.['t'+t]);
   const tabel = t => `<div class="lbl" style="margin-top:16px">După ${t} luni</div><div class="kv num" style="margin-top:8px">${N.map(([k,et])=>{ const x=j.nivele?.[k]?.['t'+t];
-    return x?`<span>${et} <small class="sub">(${x.n})</small></span><span><b class="${cls(x.medie)}">${sg(x.medie,1)}%</b>${x.fataDeVWCE!=null?` · <span class="${cls(x.fataDeVWCE)}">${sg(x.fataDeVWCE,1)} pp</span> față de VWCE`:''} · căderi de 10%+: ${x.caderi}%</span>`:`<span>${et}</span><span class="sub">încă nimic</span>`; }).join('')}</div>`;
-  return h + `<div class="card"><div class="sub" style="line-height:1.55">${j.intrari} verdicte notate din ${ziRo(j.prima,false)}, pe acțiunile tale și pe ideile analizate. Dacă „Merită” a mers în medie mai bine decât „Nu acum” și a avut mai puține căderi, semnalele ajută. Sub ~30 de cazuri pe rând, diferențele pot fi întâmplătoare.</div>
-    ${are(3)?tabel(3):`<div class="sub" style="margin-top:12px">Primele rezultate după 3 luni: ${j.primeleRezultate?`<b class="ink2">${esc(ziLunga(j.primeleRezultate))}</b>`:'în curând'}.</div>`}
-    ${are(6)?tabel(6):''}
-    <div class="sub" style="margin-top:12px;line-height:1.55">Randamentele sunt în moneda fiecărei acțiuni, fără curs, ca să măsoare semnalul, nu dolarul.</div></div>`;
+    return x?`<span>${et} <small class="sub">(${x.n})</small></span><span><b class="${cls(x.medie)}">${sg(x.medie,1)}%</b>${x.fataDeVWCE!=null?` · <span class="${cls(x.fataDeVWCE)}">${sg(x.fataDeVWCE,1)} pp</span> față de VWCE${x.comparate!=null?` (${x.comparate} cazuri)`:''}`:''} · la final ≤ −10%: ${x.caderi}%</span>`:`<span>${et}</span><span class="sub">încă nimic</span>`; }).join('')}</div>`;
+  const acoperire = t => {
+    const p=j.perioade?.[t];
+    return p && (p.asteaptaPret || p.faraDate) ? `<div class="sub" style="margin-top:8px">La ${t} luni · ${p.asteaptaPret} așteaptă cotații · ${p.faraDate} fără suficiente date în interval.</div>`:'';
+  };
+  return h + `<div class="card"><div class="sub" style="line-height:1.55">${j.intrari} verdicte notate din ${ziRo(j.prima,false)}, pe acțiunile tale și pe ideile analizate. Numerele din paranteză arată câte cazuri au fost măsurate efectiv. Mediile pe puține cazuri se pot schimba mult.</div>
+    ${are(3)?tabel(3):`<div class="sub" style="margin-top:12px">${esc(jurnalTermen(j))}</div>`}${acoperire(3)}
+    ${are(6)?tabel(6):''}${acoperire(6)}
+    <div class="sub" style="margin-top:12px;line-height:1.55">Se compară prețuri de închidere în moneda fiecărui instrument, fără curs sau dividende. Pentru VWCE se folosesc aceleași date acolo unde cotațiile sunt disponibile.</div></div>`;
 }
 // ===== Jurnal =====
 function intrareJ(j, etfNow){

@@ -90,6 +90,7 @@ export function indicators(candles) {
     deLaMaxim3l: pct(last, Math.max(...c.slice(-63))),
     // v0.42: data ultimei lumânări (poate fi ziua de azi, încă deschisă) și închiderea dinainte, pentru „azi” corect
     data: candles.at(-1)?.t ? String(candles.at(-1).t).slice(0, 10) : null, dataPrec: candles.at(-2)?.t ? String(candles.at(-2).t).slice(0, 10) : null, prec: c.at(-2) ?? null,
+    dataAn: candles.at(-253)?.t ? String(candles.at(-253).t).slice(0,10) : null,
     r1z: ret(c, 1), r1l: ret(c, 21), r3l: ret(c, 63), r6l: ret(c, 126), r1a: ret(c, 252),
     zile: c.length,
   };
@@ -129,9 +130,10 @@ export function derivaProfil(u = {}, azi = new Date().toISOString().slice(0, 10)
 }
 // Valoarea estimată peste `ani` ani: ce ai acum + depunerea lunară, capitalizat lunar.
 export function proiectie(total, suma, ani, rataAn) {
-  const r = Math.pow(1 + rataAn / 100, 1 / 12) - 1, n = Math.round(ani * 12);
-  const fv = total * Math.pow(1 + r, n) + (r ? suma * (Math.pow(1 + r, n) - 1) / r : suma * n);
-  return { valoare: fv, depus: total + suma * n };
+  const luna = Math.log1p(rataAn / 100) / 12, n = Math.round(ani * 12), crestere = Math.expm1(luna * n);
+  const contributii = suma * n;
+  const fv = total * (1 + crestere) + (luna ? suma * crestere / Math.expm1(luna) : contributii);
+  return { valoare: fv, depus: total + contributii, contributii };
 }
 export function scenarii(total, suma, ani) {
   return Object.fromEntries(Object.entries(SCENARII).map(([k, r]) => [k, { rata: r, ...proiectie(total, suma, ani, r) }]));
@@ -156,8 +158,9 @@ export function xirr(flows) {
 // Ponderile de azi aplicate randamentelor din ultimul an, aliniate pe date (bursele au sărbători diferite;
 // o zi fără preț păstrează prețul anterior). vol = volatilitate anualizată, dd = cea mai mare scădere,
 // luna = pierderea lunară depășită doar în ~5% din luni (aproximare normală).
-export function riscIstoric(pozitii, n = 252) {
-  const poz = pozitii.filter(p => p.serie?.c?.length > 40 && p.serie.d?.length === p.serie.c.length && p.pondere > 0);
+export function riscIstoric(pozitii, n = 252, {numaiLei=false} = {}) {
+  const poz = pozitii.filter(p => p.serie?.c?.length > 40 && p.serie.d?.length === p.serie.c.length && p.pondere > 0
+    && (!numaiLei || p.moneda === 'RON' || p.serie.fx?.length === p.serie.c.length && p.serie.fx.every(x=>Number.isFinite(x) && x>0)));
   if (!poz.length) return null;
   const toate = [...new Set(poz.flatMap(p => p.serie.d))].filter(Boolean).sort();
   const start = poz.map(p => p.serie.d[0]).sort().pop(); // de când au toate preț
@@ -172,8 +175,7 @@ export function riscIstoric(pozitii, n = 252) {
   const sd = a => { const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)); };
   let v = 1, mx = 1, dd = 0; for (const r of R) { v *= 1 + r; mx = Math.max(mx, v); dd = Math.min(dd, v / mx - 1); }
   const volP = {}; poz.forEach((p, k) => { const c = preturi[k].filter(Boolean); if (c.length > 30) volP[p.symbol] = sd(c.slice(1).map((x, i) => x / c[i] - 1)) * Math.sqrt(252) * 100; });
-  const e = poz.find(p => p.etf);
-  return { vol: sd(R) * Math.sqrt(252) * 100, volE: e ? volP[e.symbol] ?? null : null, dd: dd * 100, luna: 1.65 * sd(R) * Math.sqrt(21) * 100, zile: R.length, volP };
+  return { vol: sd(R) * Math.sqrt(252) * 100, volE: volP.VWCE ?? null, dd: dd * 100, luna: 1.65 * sd(R) * Math.sqrt(21) * 100, zile: R.length, volP, acoperire:W };
 }
 
 // ---------- Tu față de VWCE, cu exact aceleași depuneri ----------
@@ -378,14 +380,15 @@ export function combine(positions) {
     const s = canon(p.symbol);
     const g = map[s] ||= { symbol: s, name: p.name, valueRON: 0, costRON: 0, brokers: [], moneda: monedaOf(s, p.currency) };
     g.valueRON += p.valueRON; g.costRON += p.costRON;
-    g.brokers.push({ broker: p.broker, symbol: p.symbol, qty: p.qty, valueRON: p.valueRON, costRON: p.costRON, ...(p.costUSD != null ? { costUSD: p.costUSD } : {}), ...(p.valueUSD != null ? { valueUSD: p.valueUSD } : {}) });
+    g.brokers.push({ broker: p.broker, symbol: p.symbol, qty: p.qty, valueRON: p.valueRON, costRON: p.costRON,
+      ...(p.contValuta ? { contValuta:p.contValuta } : {}), ...(p.costUSD != null ? { costUSD: p.costUSD } : {}), ...(p.valueUSD != null ? { valueUSD: p.valueUSD } : {}) });
   }
   const list = Object.values(map);
   const total = list.reduce((a, b) => a + b.valueRON, 0);
   for (const g of list) {
     g.pondere = total ? g.valueRON / total * 100 : 0;
-    g.pnlRON = g.valueRON - g.costRON;
-    g.pnlPct = g.costRON ? g.pnlRON / g.costRON * 100 : 0;
+    g.pnlRON = g.brokers.every(b=>b.costRON>0) ? g.valueRON-g.costRON : null;
+    g.pnlPct = g.pnlRON==null ? null : g.pnlRON/g.costRON*100;
     g.tema = themeOf(g.symbol);
     g.etf = ETFS.includes(g.symbol);
   }
@@ -406,11 +409,12 @@ export function tinte(list, profil = PROFIL, proprii = TINTE) {
   const tObl = obl.length ? (nuc.length ? tintaObligatiuni(profil) : profil.tintaETF) : 0;
   nuc.forEach(g => out[g.symbol] = (profil.tintaETF - tObl) / nuc.length);
   obl.forEach(g => out[g.symbol] = tObl / obl.length);
-  const sat = 100 - (etf.length ? profil.tintaETF : 0);
+  const sat = 100 - profil.tintaETF;
   const fixe = act.filter(g => proprii[g.symbol] != null);
-  const rest = sat - fixe.reduce((a, g) => a + proprii[g.symbol], 0);
+  const fixePct = fixe.map(g=>Math.min(profil.maxActiune, Math.max(0,proprii[g.symbol]))), sumaFixe = fixePct.reduce((a,b)=>a+b,0);
+  const factor = sumaFixe > sat ? sat/sumaFixe : 1, rest = Math.max(0, sat-sumaFixe);
   const libere = act.filter(g => proprii[g.symbol] == null);
-  fixe.forEach(g => out[g.symbol] = proprii[g.symbol]);
+  fixe.forEach((g,i) => out[g.symbol] = fixePct[i]*factor);
   libere.forEach(g => out[g.symbol] = Math.min(Math.max(rest, 0) / (libere.length || 1), profil.maxActiune));
   return out;
 }
@@ -430,6 +434,28 @@ const CALENDAR_RO = new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Bucharest
 export function ziBucuresti(d = new Date()) {
   const p = Object.fromEntries(CALENDAR_RO.formatToParts(d).map(x=>[x.type,x.value]));
   return [p.year,p.month,p.day].join('-');
+}
+export function bugetLunar(snap, luna, buget) {
+  const masurat = snap?.investitiiLunare?.luna === luna ? snap.investitiiLunare : null;
+  const lei = masurat?.lei ?? (snap?.operatiuni || []).reduce((a,o)=>
+    o.tip==='cumparare' && o.data?.startsWith(luna+'-') && Number.isFinite(o.lei) && o.lei>0 ? a+o.lei : a,0);
+  const investit = Math.round(lei*100)/100, ramas = Math.max(0,Math.round((buget-investit)*100)/100);
+  return {investit, ramas, estimat:masurat?.estimat ?? investit>0};
+}
+
+// Valoarea comparabilă se bazează pe aceleași unități deținute la evaluare.
+export function bazaMiscare(valueRON, procent) {
+  if (!Number.isFinite(valueRON) || valueRON<=0 || !Number.isFinite(procent) || procent<=-100) return null;
+  return valueRON / (1 + procent/100);
+}
+export function sintezaMiscare(randuri, broker = null) {
+  const cont = broker ? randuri.filter(x=>x.broker===broker) : randuri;
+  const valide = cont.filter(x=>x.baza>0 && Number.isFinite(x.valoare) && /^\d{4}-\d{2}-\d{2}$/.test(x.data||''));
+  const data = valide.map(x=>x.data).sort().at(-1) ?? null;
+  const comparabile = valide.filter(x=>x.data===data);
+  const baza = comparabile.reduce((a,x)=>a+x.baza,0), valoare = comparabile.reduce((a,x)=>a+x.valoare,0);
+  const lei = baza>0 ? valoare-baza : null;
+  return {data, lei, pct:lei==null ? null : lei/baza*100, acoperite:comparabile.length, total:cont.length};
 }
 
 // v0.45: datoriile (datorie totală / capital propriu, Finnhub). Băncile și asigurătorii lucrează normal cu datorii mari: nu se aplică.
@@ -564,7 +590,40 @@ export function oportunitateIntraday(p, pret) {
 
 // ---------- Planul lunar ----------
 // Unde merg banii noi ca portofoliul să se apropie de ținte, FĂRĂ vânzări.
+export function motivBlocareAlocare(p, profil, teme) {
+  if (p.deVerificat) return 'Datele poziției trebuie verificate.';
+  if (p.datePlanLipsa) return 'Lipsește un preț recent pentru acest instrument.';
+  if (p.tinta<=0) return 'Ținta pentru această poziție este zero.';
+  if (!p.etf && ((teme[p.tema]||0)>=profil.maxTema || p.pondere>=profil.maxActiune)) return 'Poziția sau sectorul a atins plafonul.';
+  return '';
+}
 export function planLunar(pozitii, total, suma, profil = PROFIL) {
+  if (!(suma>0)) return [];
+  const valori = Object.create(null), teme = Object.create(null);
+  for (const p of pozitii) if (!p.etf && !p.virtual) {
+    valori[p.tema] = (valori[p.tema]||0) + p.valueRON;
+    teme[p.tema] = total>0 ? valori[p.tema]/total*100 : 0;
+  }
+  const admise = pozitii.filter(p=>!motivBlocareAlocare(p,profil,teme) && p.brokers?.length);
+  const pr = {...profil, transaMinima:Math.min(profil.transaMinima,suma)};
+  const propuneri = propuneAlocare(admise,total,suma,pr);
+  let totalDupa = total;
+  const finale = [];
+  for (const l of propuneri) {
+    const p = admise.find(x=>x.symbol===l.symbol);
+    const maxim = (pct, valoare) => pct>=100 ? l.suma : (pct/100*totalDupa-valoare)/(1-pct/100);
+    const limita = p.etf ? l.suma : Math.min(l.suma,maxim(profil.maxActiune,p.valueRON),maxim(profil.maxTema,valori[p.tema]||0));
+    const lei = Math.floor((limita+1e-8)*100)/100;
+    if (lei<pr.transaMinima) continue;
+    const b = p.brokers.find(x=>x.broker===profil.brokerPreferat) || p.brokers[0];
+    if (!p.etf) valori[p.tema] = (valori[p.tema] || 0) + lei;
+    const investit = sumaDupaComision(lei,b.broker,p.moneda);
+    totalDupa += investit;
+    finale.push({...l, broker:b.broker, suma:lei, investit});
+  }
+  return finale.map(l=>({...l, dupa:(admise.find(p=>p.symbol===l.symbol).valueRON+l.investit)/totalDupa*100}));
+}
+function propuneAlocare(pozitii, total, suma, profil) {
   const T2 = total + suma;
   const ech = profil.impartire === 'echilibrat' && planEchilibrat(pozitii, total, suma, profil);
   if (ech) return ech;
@@ -576,7 +635,7 @@ export function planLunar(pozitii, total, suma, profil = PROFIL) {
     .slice(0, profil.maxCumparariPeLuna);
   let linii = [];
   if (!cand.length) {
-    const etf = pozitii.find(p => p.etf);
+    const etf = pozitii.find(p => p.etf && p.tinta>0 && !['verifica','asteapta','reechilibreaza'].includes(p.semnal));
     if (etf) linii = [{ symbol: etf.symbol, suma, motiv: 'Toate acțiunile sunt la țintă sau peste: banii merg în ETF-ul global' }];
   } else {
     const totDef = cand.reduce((a, x) => a + x.deficit, 0);
@@ -585,12 +644,6 @@ export function planLunar(pozitii, total, suma, profil = PROFIL) {
     // tranșe prea mici se adună la prima
     for (let i = linii.length - 1; i > 0; i--) if (linii[i].suma < profil.transaMinima) { linii[0].suma += linii[i].suma; linii.splice(i, 1); }
     linii[0].suma += suma - linii.reduce((a, l) => a + l.suma, 0);
-  }
-  for (const l of linii) {
-    const p = pozitii.find(x => x.symbol === l.symbol);
-    l.broker = profil.brokerPreferat;
-    l.dupa = (p.valueRON + l.suma) / T2 * 100;
-    if (!p.brokers.some(b => b.broker === profil.brokerPreferat)) l.nota = `O ai doar la ${p.brokers[0].broker}. Dacă o găsești și la ${profil.brokerPreferat}, cumpăr-o acolo: contul e în lei.`;
   }
   return linii;
 }
@@ -619,21 +672,20 @@ function planEchilibrat(pozitii, total, suma, profil) {
   sumaETF = suma - linii.reduce((a, l) => a + l.suma, 0);
   if (sumaETF < min) return null;
   linii = [{ symbol: etf.symbol, suma: sumaETF, etf: true, motiv: `acum ${fmt(etfP)}%, ținta ${fmt(tinta)}%` }, ...linii];
-  for (const l of linii) {
-    const p = pozitii.find(x => x.symbol === l.symbol);
-    l.broker = profil.brokerPreferat;
-    l.dupa = (p.valueRON + l.suma) / T2 * 100;
-    if (!p.brokers?.some(b => b.broker === profil.brokerPreferat)) l.nota = `O ai doar la ${p.brokers?.[0]?.broker || 'alt broker'}. Dacă o găsești și la ${profil.brokerPreferat}, cumpăr-o acolo: contul e în lei.`;
-  }
   return linii;
 }
 
 // Planul în unități reale: cât în moneda acțiunii, câte acțiuni, comisionul valutar, când să cumperi.
+function sumaDupaComision(suma, broker, moneda) {
+  const c = COMISION_FX[broker];
+  return c!=null && moneda && moneda!=='RON' ? suma/(1+c/100) : suma;
+}
 export function planExact(l, pozitii, fx) {
-  const p = pozitii.find(x => x.symbol === l.symbol), pret = p?.ind?.pret, m = p?.moneda, curs = fx?.[m];
+  const p = pozitii.find(x => x.symbol === l.symbol), pret = p?.ind?.pret, m = p?.moneda, curs = m==='RON' ? 1 : fx?.[m];
   const out = { ...l, moneda: m };
-  if (pret && curs) { out.sumaValuta = l.suma / curs; out.unitati = out.sumaValuta / pret; out.pret = pret; }
-  const c = COMISION_FX[l.broker]; if (c != null && m && m !== 'RON') out.comision = l.suma * c / 100;
+  const investit = sumaDupaComision(l.suma,l.broker,m);
+  if (investit<l.suma) out.comision = l.suma-investit;
+  if (pret>0 && curs>0) { out.sumaValuta = investit/curs; out.unitati = out.sumaValuta / pret; out.pret = pret; }
   if (ORAR[m]) out.orar = ORAR[m];
   return out;
 }
@@ -672,10 +724,13 @@ export function avertizariPortofoliu(comb, profil = PROFIL, {faraSuma = false} =
 export function expunereValutara(list) {
   const out = {};
   for (const g of list) {
-    const v = ETF_CATALOG[g.symbol]?.valute;
-    if (!v) { out[g.moneda] = (out[g.moneda] || 0) + g.pondere; continue; }
+    const catalog = ETF_CATALOG[g.symbol], v = catalog?.valute;
+    if (!v) {
+      const m = catalog ? 'Nedetaliat' : g.moneda;
+      out[m] = (out[m] || 0) + g.pondere; continue;
+    }
     let rest = 100; for (const [m, x] of Object.entries(v)) { out[m] = (out[m] || 0) + g.pondere * x / 100; rest -= x; }
-    if (rest > 0) out['Alte'] = (out['Alte'] || 0) + g.pondere * rest / 100;
+    if (rest > 0) out.Nedetaliat = (out.Nedetaliat || 0) + g.pondere * rest / 100;
   }
   return out;
 }
@@ -698,7 +753,7 @@ export function construiesteSnapshot({ positions, market, azi, surse, fx, profil
     return { ...g, ind: m?.ind || null, serie: m?.serie || null, ...(m?.ref3l != null ? { ref3l: m.ref3l } : {}), fund: m?.fund || null, rec: m?.rec || null, rezultate: m?.rezultate || null, ...(m?.logo ? { logo: m.logo } : {}), ...ev };
   });
   const planuri = { [profil.contributieTipica]: planLunar(pozitii, comb.total, profil.contributieTipica, profil).map(l => planExact(l, pozitii, fx)) };
-  const vw = pozitii.find(p => p.etf)?.ind;
+  const vw = market.VWCE?.ind || pozitii.find(p=>p.symbol==='VWCE')?.ind;
   return {
     generat: new Date().toISOString(), azi, surse, fx, profil,
     totalRON: comb.total,
@@ -707,7 +762,7 @@ export function construiesteSnapshot({ positions, market, azi, surse, fx, profil
     valute: expunereValutara(comb.list),
     dubluri: dubluri(comb.list, profil),
     avertizari: avertizariPortofoliu(comb, profil),
-    etfRef: vw ? { r3l: vw.r3l, r6l: vw.r6l, r1a: vw.r1a } : null,
+    etfRef: vw ? { r3l:vw.r3l,r6l:vw.r6l,r1a:vw.r1a,data:vw.data,dataAn:vw.dataAn } : null,
     planuri,
     pozitii,
   };
@@ -863,7 +918,10 @@ export function raportPerioada(ev, de, pana, conturi = null) {
   const i0 = idx[0] > 0 ? idx[0] - 1 : idx[0], i1 = idx[idx.length - 1]; // începutul = închiderea dinaintea perioadei
   const v = ev.d.map((_, i) => cs.reduce((a, c) => a + (c.v[i] || 0), 0)), f = ev.d.map((_, i) => cs.reduce((a, c) => a + (c.f?.[i] || 0), 0));
   const start = v[i0], fin = v[i1], depus = f.slice(i0 + 1, i1 + 1).reduce((a, x) => a + x, 0), castig = fin - start - depus;
-  const baza = start + depus / 2, rand = baza > 0 ? castig / baza * 100 : null;
+  const inceput = Date.parse(ev.d[i0]), sfarsit = Date.parse(ev.d[i1]), durata = sfarsit-inceput;
+  // Modified Dietz: o cumpărare contează în bază doar pentru timpul rămas până la finalul perioadei.
+  const baza = start + f.slice(i0 + 1, i1 + 1).reduce((a,x,i)=>a+x*(sfarsit-Date.parse(ev.d[i0+1+i]))/durata,0);
+  const rand = baza > 0 && durata > 0 ? castig / baza * 100 : null;
   const b = ev.vw ? comparaVWCE(v.slice(i0, i1 + 1), f.slice(i0, i1 + 1), ev.vw.slice(i0, i1 + 1)) : null;
   return { de: ev.d[idx[0]], pana: ev.d[i1], start: +start.toFixed(2), fin: +fin.toFixed(2), depus: +depus.toFixed(2), castig: +castig.toFixed(2),
     rand: rand == null ? null : +rand.toFixed(2), vwce: b?.at(-1) != null ? +b.at(-1).toFixed(2) : null, peZi: { d: ev.d.slice(i0, i1 + 1), v: v.slice(i0, i1 + 1).map(x => +x.toFixed(2)) } };
@@ -1117,16 +1175,16 @@ export function perspectivaPortofoliu(pozitii = [], piata = null, profil = PROFI
 // de API-ul de portofoliu, care se actualizează mai rar (GEV, AMD ieșeau cu ~1,5% sub eToro). Prețul în moneda acțiunii se
 // trece în lei cu cursul BNR. Dacă rezultatul se abate cu peste `prag`% de la valoarea API (simbol greșit, preț vechi), rămâne
 // valoarea API și abaterea apare în verificare.
-export function valoareEtoro(positions, market, fx, prag = 8) {
+export function valoareEtoro(positions, market, fx, prag = 8, {actualizeaza=true} = {}) {
   const out = [];
   for (const p of positions) {
     if (p.broker !== 'eToro' || !(p.qty > 0) || !(fx?.USD > 0)) continue;
-    const s = canon(p.symbol), pret = market?.[s]?.ind?.pret, m = monedaOf(s), c = m === 'RON' ? 1 : fx[m];
+    const s = canon(p.symbol), pret = p.symbol===s ? market?.[s]?.ind?.pret : null, m = monedaOf(s), c = m === 'RON' ? 1 : fx[m];
     const api = p.valueUSD ?? (p.valueRON / fx.USD);
     if (!(pret > 0) || !(c > 0) || !(api > 0)) { out.push({ symbol: s, api, calc: null, aplicat: false }); continue; }
     const ron = p.qty * pret * c, usd = ron / fx.USD, dif = (usd / api - 1) * 100;
     const aplicat = Math.abs(dif) <= prag;
-    if (aplicat) { p.valueUSDapi = api; p.valueRON = ron; p.valueUSD = usd; }
+    if (aplicat && actualizeaza) { p.valueUSDapi = api; p.valueRON = ron; p.valueUSD = usd; }
     out.push({ symbol: s, api: +api.toFixed(2), calc: +usd.toFixed(2), difPct: +dif.toFixed(2), aplicat });
   }
   return out;

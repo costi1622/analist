@@ -119,14 +119,13 @@ export function derivaProfil(u = {}, azi = new Date().toISOString().slice(0, 10)
   const unaSingura = suma < 2 * PROFIL.transaMinima;
   const proprie = Number.isFinite(+u.tintaETF) && u.tintaETF !== null && u.tintaETF !== '' ? intreg(u.tintaETF, 0, 100, t.etf) : null;
   const alese = (Array.isArray(u.alese) ? u.alese : []).filter(k => ETF_CATALOG[k] || ACTIUNI_CATALOG[k]);
-  // v0.47: cum se împart banii lunii. „echilibrat” (implicit): ETF-ul primește ținta lui plus jumătate din cât îi lipsește,
-  // restul merge la 1–2 acțiuni sub țintă. „tinte”: totul la ce e cel mai departe de țintă (regula de până acum).
+  // În modul echilibrat, numărul de poziții depinde de bugetul rămas după partea de ETF și de tranșa minimă.
   const impartire = u.impartire === 'tinte' ? 'tinte' : 'echilibrat';
   return { ...PROFIL, orizontAni: h, anTinta, treapta: t.nume, impartire,
     contributieTipica: suma, contributieMin: suma, contributieMax: suma,
     tintaETF: proprie ?? t.etf, tintaETFRecomandat: t.etf, tintaETFProprie: proprie != null, alese,
     maxActiune: t.actiune, maxTema: t.tema,
-    transaMinima: Math.min(PROFIL.transaMinima, suma), maxCumparariPeLuna: unaSingura ? 1 : impartire === 'echilibrat' ? Math.min(3, Math.floor(suma / PROFIL.transaMinima)) : PROFIL.maxCumparariPeLuna };
+    transaMinima: Math.min(PROFIL.transaMinima, suma), maxCumparariPeLuna: unaSingura ? 1 : impartire === 'echilibrat' ? Math.floor(suma / PROFIL.transaMinima) : PROFIL.maxCumparariPeLuna };
 }
 // Valoarea estimată peste `ani` ani: ce ai acum + depunerea lunară, capitalizat lunar.
 export function proiectie(total, suma, ani, rataAn) {
@@ -604,8 +603,10 @@ export function planLunar(pozitii, total, suma, profil = PROFIL) {
     valori[p.tema] = (valori[p.tema]||0) + p.valueRON;
     teme[p.tema] = total>0 ? valori[p.tema]/total*100 : 0;
   }
-  const admise = pozitii.filter(p=>!motivBlocareAlocare(p,profil,teme) && p.brokers?.length);
-  const pr = {...profil, transaMinima:Math.min(profil.transaMinima,suma)};
+  const min = Math.min(profil.transaMinima,suma);
+  const admise = pozitii.filter(p=>!motivBlocareAlocare(p,profil,teme) && p.brokers?.length && (p.etf ||
+    (p.valueRON+min <= profil.maxActiune/100*(total+suma) && (valori[p.tema]||0)+min <= profil.maxTema/100*(total+suma))));
+  const pr = {...profil, transaMinima:min, maxCumparariPeLuna:Math.min(profil.maxCumparariPeLuna,Math.floor(suma/min))};
   const propuneri = propuneAlocare(admise,total,suma,pr);
   let totalDupa = total;
   const finale = [];
@@ -638,8 +639,9 @@ function propuneAlocare(pozitii, total, suma, profil) {
     const etf = pozitii.find(p => p.etf && p.tinta>0 && !['verifica','asteapta','reechilibreaza'].includes(p.semnal));
     if (etf) linii = [{ symbol: etf.symbol, suma, motiv: 'Toate acțiunile sunt la țintă sau peste: banii merg în ETF-ul global' }];
   } else {
-    const totDef = cand.reduce((a, x) => a + x.deficit, 0);
-    linii = cand.map(x => ({ symbol: x.p.symbol, suma: Math.floor(suma * x.deficit / totDef / 10) * 10, etf: x.p.etf,
+    const totDef = cand.reduce((a, x) => a + x.deficit, 0), baza = profil.impartire==='echilibrat'?profil.transaMinima:0;
+    const disponibil = suma-baza*cand.length;
+    linii = cand.map(x => ({ symbol: x.p.symbol, suma: baza + Math.floor(disponibil * x.deficit / totDef / 10) * 10, etf: x.p.etf,
       motiv: `acum ${fmt(x.p.pondere)}%, ținta ${fmt(x.p.tinta)}%` }));
     // tranșe prea mici se adună la prima
     for (let i = linii.length - 1; i > 0; i--) if (linii[i].suma < profil.transaMinima) { linii[0].suma += linii[i].suma; linii.splice(i, 1); }
@@ -649,8 +651,8 @@ function propuneAlocare(pozitii, total, suma, profil) {
 }
 
 // v0.47: împărțirea echilibrată. Când ETF-ul e sub țintă și există acțiuni cu semnal „Adaugă” sub ținta lor,
-// ETF-ul primește ținta lui + jumătate din cât îi lipsește (cel mult 80% din bani), iar restul merge la cel mult
-// 2 acțiuni (oportunitățile întâi, apoi cele mai departe de țintă), fiecare cu cel puțin tranșa minimă.
+// ETF-ul primește ținta lui + jumătate din cât îi lipsește (cel mult 80% din bani), iar restul merge către
+// acțiuni (oportunitățile întâi, apoi cele mai departe de țintă), fiecare cu cel puțin tranșa minimă.
 // Fără acțiuni potrivite sau cu prea puțini bani pentru două tranșe, întoarce null (regula clasică).
 function planEchilibrat(pozitii, total, suma, profil) {
   const etf = pozitii.find(p => p.etf && p.semnal === 'adauga'), min = profil.transaMinima, T2 = total + suma;
@@ -663,10 +665,11 @@ function planEchilibrat(pozitii, total, suma, profil) {
   if (!(etfP < tinta)) return null;
   const cota = Math.min(0.8, Math.max(tinta / 100, (tinta + (tinta - etfP) / 2) / 100));
   let sumaETF = Math.max(min, Math.round(suma * cota / 10) * 10), rest = suma - sumaETF;
-  const k = Math.min(actiuni.length, Math.max(0, (profil.maxCumparariPeLuna || 3) - 1), Math.floor(rest / min));
+  const k = Math.min(actiuni.length, profil.maxCumparariPeLuna - 1, Math.floor(rest / min));
   if (k < 1) return null;
   const alese = actiuni.slice(0, k), totDef = alese.reduce((a, x) => a + x.deficit, 0);
-  let linii = alese.map(x => ({ symbol: x.p.symbol, suma: Math.max(min, Math.floor(rest * x.deficit / totDef / 10) * 10), etf: false,
+  const disponibil = rest - k*min;
+  let linii = alese.map(x => ({ symbol: x.p.symbol, suma: min + Math.floor(disponibil * x.deficit / totDef / 10) * 10, etf: false,
     motiv: `acum ${fmt(x.p.pondere)}%, ținta ${fmt(x.p.tinta)}%` }));
   // ajustarea la suma exactă: diferența de rotunjire merge la ETF
   sumaETF = suma - linii.reduce((a, l) => a + l.suma, 0);
@@ -1184,11 +1187,11 @@ export function valoareEtoro(positions, market, fx, prag = 8, {actualizeaza=true
     if (p.broker !== 'eToro' || !(p.qty > 0) || !(fx?.USD > 0)) continue;
     const s = canon(p.symbol), pret = p.symbol===s ? market?.[s]?.ind?.pret : null, m = monedaOf(s), c = m === 'RON' ? 1 : fx[m];
     const api = p.valueUSD ?? (p.valueRON / fx.USD);
-    if (!(pret > 0) || !(c > 0) || !(api > 0)) { out.push({ symbol: s, api, calc: null, aplicat: false }); continue; }
+    if (!(pret > 0) || !(c > 0) || !(api > 0)) { out.push({ symbol: s, symbolBroker:p.symbol, api, calc: null, aplicat: false }); continue; }
     const ron = p.qty * pret * c, usd = ron / fx.USD, dif = (usd / api - 1) * 100;
     const aplicat = Math.abs(dif) <= prag;
     if (aplicat && actualizeaza) { p.valueUSDapi = api; p.valueRON = ron; p.valueUSD = usd; }
-    out.push({ symbol: s, api: +api.toFixed(2), calc: +usd.toFixed(2), difPct: +dif.toFixed(2), aplicat });
+    out.push({ symbol: s, symbolBroker:p.symbol, api: +api.toFixed(2), calc: +usd.toFixed(2), difPct: +dif.toFixed(2), aplicat });
   }
   return out;
 }
@@ -1218,46 +1221,82 @@ export function verificariBunSimt(snap, { fx = {}, valoriEtoro = [], vechi = nul
 
 // ---------- Jurnalul semnalelor (v0.45) ----------
 // Fiecare verdict „Merită acum?” se notează cu prețul zilei (o dată pe lună pe simbol, sau când verdictul se schimbă).
-// După ~3 și ~6 luni se măsoară ce a urmat: randamentul acțiunii, al VWCE pe aceleași zile, și dacă a mai căzut 10%+.
-// Așa se vede, pe acțiunile tale și pe ideile reale, dacă „Merită” chiar a mers mai bine decât „Nu acum”.
-// Randamentele sunt în moneda fiecărei acțiuni (fără curs), ca să măsoare semnalul, nu dolarul.
-export const JURNAL = { maxIntrari: 1500, termene: [{ k: 3, zile: 91, pana: 120 }, { k: 6, zile: 182, pana: 215 }], cadere: -10 };
-// lista: intrările existente; noi: [{ s, v, p, vw }] (simbol, nivel, preț, prețul VWCE în aceeași zi)
+// Rezultatul folosește prima închidere disponibilă în fereastra de evaluare. VWCE se compară pe aceleași două date.
+export const JURNAL = { maxIntrari: 10000, termene: [{ k: 3, zile: 91, pana: 120 }, { k: 6, zile: 182, pana: 215 }], cadere: -10, zileRecuperare:14 };
+const deplaseazaZiua = (d, zile) => new Date(Date.parse(d)+zile*864e5).toISOString().slice(0,10);
+export function ziConfirmataJurnal(azi, acum){
+  return acum>=Date.parse(azi+'T21:15:00Z') ? azi : deplaseazaZiua(azi,-1);
+}
 export function noteazaJurnal(lista = [], noi = [], azi) {
   const luna = azi.slice(0, 7), out = [...lista];
+  const ultim = new Map(out.map(e=>[e.s,e]));
   for (const n of noi) {
     if (!n?.s || !n.v || !(n.p > 0)) continue;
-    const ult = [...out].reverse().find(x => x.s === n.s);
+    const ult = ultim.get(n.s);
     if (ult && ult.d.slice(0, 7) === luna && ult.v === n.v) continue; // deja notat luna asta, cu același verdict
-    out.push({ d: azi, s: n.s, v: n.v, p: +n.p.toPrecision(8), ...(n.vw > 0 ? { vw: +n.vw.toPrecision(8) } : {}) });
+    const e = { d:azi, s:n.s, v:n.v, p:+n.p.toPrecision(8), ...(n.dataPret ? {dataPret:n.dataPret} : {}) };
+    out.push(e); ultim.set(n.s,e);
   }
-  return out.slice(-JURNAL.maxIntrari);
+  const deLa = deplaseazaZiua(azi,-JURNAL.termene.at(-1).pana-JURNAL.zileRecuperare);
+  return out.filter((e,i)=>e.d>=deLa || i>=out.length-JURNAL.maxIntrari);
 }
-// pret(s) → { p, d } (prețul de acum al simbolului și data lui); vwLa(d) → prețul VWCE în ziua d (sau înainte)
-export function evalueazaJurnal(lista = [], pret, vwLa) {
-  for (const e of lista) for (const t of JURNAL.termene) {
-    if (e['r' + t.k] != null) continue;
-    const x = pret(e.s); if (!(x?.p > 0) || !x.d) continue;
-    const zile = (Date.parse(x.d) - Date.parse(e.d)) / 864e5;
-    if (!Number.isFinite(zile) || zile < t.zile) continue; // dată necunoscută sau prea devreme
-    if (zile > t.pana) { e['r' + t.k] = null; e['x' + t.k] = 'ratat'; continue; } // prețul n-a fost văzut la timp (simbol ieșit din listă)
-    e['r' + t.k] = +((x.p / e.p - 1) * 100).toFixed(2);
-    const v1 = vwLa(x.d); if (e.vw > 0 && v1 > 0) e['b' + t.k] = +((v1 / e.vw - 1) * 100).toFixed(2);
+export function simboluriJurnalDeUrmarit(lista, azi){
+  return [...new Set(lista.filter(e=>{
+    const zile=(Date.parse(azi)-Date.parse(e.d))/864e5;
+    return JURNAL.termene.some(t=>!Number.isFinite(e['r'+t.k]) && zile>=t.zile && zile<=t.pana+JURNAL.zileRecuperare);
+  }).map(e=>e.s))];
+}
+export function evalueazaJurnal(lista = [], seriePentru, vwSerie, azi, panaConfirmat = azi) {
+  const vw = new Map((vwSerie?.d||[]).map((d,i)=>[d,vwSerie.c[i]]));
+  for (const e of lista) {
+    if (!Number.isFinite(Date.parse(e.d))) continue;
+    const ser = seriePentru(e.s);
+    const limitaStart = e.dataPret || deplaseazaZiua(e.d,-4);
+    const start = ser?.d.findLastIndex((d,i)=>d>=limitaStart && d<=(e.dataPret || e.d) && ser.c[i]>0 && Math.abs(ser.c[i]/e.p-1)<0.00002);
+    for (const t of JURNAL.termene) {
+      const cheie = t.k;
+      if (Number.isFinite(e['r'+cheie])) continue;
+      const de = deplaseazaZiua(e.d,t.zile), pana = deplaseazaZiua(e.d,t.pana);
+      if (azi<de) continue;
+      const sfarsit = ser?.d.findIndex((d,i)=>d>=de && d<=pana && d<=panaConfirmat && ser.c[i]>0);
+      if (!(start>=0) || !(sfarsit>=0)) {
+        if (azi>pana) e['x'+cheie] = 'faraDate';
+        continue;
+      }
+      e['r'+cheie] = +((ser.c[sfarsit]/ser.c[start]-1)*100).toFixed(2);
+      e['data'+cheie] = ser.d[sfarsit];
+      delete e['x'+cheie];
+      const v0 = vw.get(ser.d[start]), v1 = vw.get(ser.d[sfarsit]);
+      if (v0>0 && v1>0) e['b'+cheie] = +((v1/v0-1)*100).toFixed(2);
+    }
   }
   return lista;
 }
-export function rezumatJurnal(lista = []) {
-  const niv = ['merita', 'poate', 'asteapta', 'nu'], out = { intrari: lista.length, prima: lista[0]?.d || null, nivele: {} };
+export function rezumatJurnal(lista = [], azi = ziBucuresti()) {
+  const niv = ['merita', 'poate', 'asteapta', 'nu'], out = { intrari: lista.length, prima: lista[0]?.d || null, nivele: {}, perioade:{} };
   for (const v of niv) {
     const L = lista.filter(e => e.v === v), o = { notate: L.length };
     for (const t of JURNAL.termene) {
-      const M = L.filter(e => e['r' + t.k] != null); if (!M.length) continue;
-      const B = M.filter(e => e['b' + t.k] != null), med = a => a.reduce((x, y) => x + y, 0) / a.length;
-      o['t' + t.k] = { n: M.length, medie: +med(M.map(e => e['r' + t.k])).toFixed(2), ...(B.length ? { fataDeVWCE: +med(B.map(e => e['r' + t.k] - e['b' + t.k])).toFixed(2) } : {}),
+      const M = L.filter(e => Number.isFinite(e['r' + t.k])); if (!M.length) continue;
+      const B = M.filter(e => Number.isFinite(e['b' + t.k])), med = a => a.reduce((x, y) => x + y, 0) / a.length;
+      o['t' + t.k] = { n: M.length, medie: +med(M.map(e => e['r' + t.k])).toFixed(2), ...(B.length ? { fataDeVWCE: +med(B.map(e => e['r' + t.k] - e['b' + t.k])).toFixed(2), comparate:B.length } : {}),
         caderi: Math.round(M.filter(e => e['r' + t.k] <= JURNAL.cadere).length / M.length * 100), pePlus: Math.round(M.filter(e => e['r' + t.k] > 0).length / M.length * 100) };
     }
     out.nivele[v] = o;
   }
-  const urm = lista.find(e => e.r3 === undefined); if (urm) out.primeleRezultate = new Date(Date.parse(urm.d) + JURNAL.termene[0].zile * 864e5).toISOString().slice(0, 10);
+  for (const t of JURNAL.termene) {
+    const statistici = {evaluate:0,asteaptaPret:0,faraDate:0};
+    for (const e of lista) {
+      if (Number.isFinite(e['r'+t.k])) { statistici.evaluate++; continue; }
+      const zile = (Date.parse(azi)-Date.parse(e.d))/864e5;
+      if (zile>t.pana) statistici.faraDate++;
+      else if (zile>=t.zile) statistici.asteaptaPret++;
+      if (t.k===3 && Number.isFinite(zile) && zile<=t.pana) {
+        const de = deplaseazaZiua(e.d,t.zile);
+        if (!out.primeleRezultate || de<out.primeleRezultate) out.primeleRezultate=de;
+      }
+    }
+    out.perioade[t.k]=statistici;
+  }
   return out;
 }

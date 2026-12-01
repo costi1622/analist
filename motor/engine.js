@@ -817,7 +817,10 @@ export function raportAnual(an, tranzactii = [], dividende = []) {
 export function evolutieConturi(poz, exec, curs, vw, n = 260) {
   const zile = [...new Set(poz.flatMap(p => p.d || []))].filter(Boolean).sort().slice(-n);
   if (zile.length < 2) return null;
-  const ffill = (d, c) => { const m = new Map(d.map((x, i) => [x, c[i]])); let ult = c.find(x => x != null) ?? null; return zile.map(z => { const v = m.get(z); if (v != null) ult = v; return ult; }); };
+  const ffill = (d, c) => {
+    let k = 0, ultim = null;
+    return zile.map(z=>{ while (k<d.length && d[k]<=z) { if (c[k]>0) ultim = c[k]; k++; } return ultim; });
+  };
   const fx = (z, m) => !m || m === 'RON' ? 1 : curs(z, m);
   const out = { d: zile, cont: {} }, fin = zile.length - 1;
   const vwL = vw?.d?.length ? ffill(vw.d, vw.c).map((c, i) => { const e = fx(zile[i], 'EUR'); return c && e ? c * e : null; }) : null;
@@ -837,7 +840,7 @@ export function evolutieConturi(poz, exec, curs, vw, n = 260) {
         q = zile.map(() => qn);
         for (const e of exec.filter(x => x.sym === p.sym)) {
           const i = idx(e.data); if (i > fin) continue; const u = unit[i]; if (!u) continue;
-          const du = (e.tip === 'vanzare' ? -1 : 1) * e.lei / u;
+          const du = (e.tip === 'vanzare' ? -1 : 1) * (e.unitati>0 ? e.unitati : e.lei/u);
           for (let j = 0; j < i; j++) q[j] -= du; // înainte de execuție aveai cu atât mai puțin (sau mai mult, la vânzare)
         }
         q = q.map(x => Math.max(0, x));

@@ -10,7 +10,7 @@ on:
         description: 'versiunea așteptată, de exemplu 0.46.0 (o trimite aplicația)'
         required: true
       sursa:
-        description: 'adresa aplicației, de unde se ia codul'
+        description: 'adresa oficială a aplicației'
         required: false
         default: 'https://costi1622.github.io/analist/'
 
@@ -39,8 +39,8 @@ jobs:
           SURSA: ${{ github.event.inputs.sursa }}
         run: |
           set -euo pipefail
-          [[ "$SURSA" =~ ^https://[a-z0-9-]+\.github\.io/[A-Za-z0-9._-]+/$ ]] || { echo "::error::Adresa aplicației nu e validă: $SURSA"; exit 1; }
-          [[ "$VERSIUNE" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || { echo "::error::Versiune nevalidă: $VERSIUNE"; exit 1; }
+          [[ "$SURSA" == 'https://costi1622.github.io/analist/' ]] || { echo "::error::Sursa trebuie să fie pagina oficială Analist."; exit 1; }
+          [[ "$VERSIUNE" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || { echo "::error::Versiune nevalidă."; exit 1; }
           node - <<'JS'
           const fs = require('fs'), path = require('path'), crypto = require('crypto');
           const S = process.env.SURSA, V = process.env.VERSIUNE, cheie = `${V}-${process.env.GITHUB_RUN_ID}`;
@@ -65,11 +65,13 @@ jobs:
           })().catch(e => { console.log('::error::' + e.message); process.exit(1); });
           JS
       - name: Salvează în repo
+        env:
+          VERSIUNE: ${{ github.event.inputs.versiune }}
         run: |
           git config user.name "analist-bot"
           git config user.email "analist-bot@users.noreply.github.com"
           git add runner/ package.json
           git diff --cached --quiet && { echo "Deja la zi."; exit 0; }
-          git commit -m "analiza ${{ github.event.inputs.versiune }} (actualizare din aplicație)"
+          git commit -m "analiza $VERSIUNE (actualizare din aplicație)"
           git pull --rebase origin main
           git push

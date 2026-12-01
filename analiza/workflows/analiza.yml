@@ -40,6 +40,7 @@ concurrency:
 
 jobs:
   analiza:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -49,12 +50,15 @@ jobs:
       PROGRAMAT: ${{ (github.event_name == 'schedule' || github.event.inputs.programat == '1') && '1' || '0' }}
     steps:
       # acțiunile sunt fixate la commit-uri exacte (nu la etichete care se pot muta): nimeni nu poate strecura alt cod în rulare
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
+          # Rularea poate sta la coadă. Datele se citesc din main la pornire, după rulările anterioare.
+          ref: refs/heads/main
           fetch-depth: 1
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
+          package-manager-cache: false
       - name: Rulează analistul
         env:
           T212_KEY: ${{ secrets.T212_KEY }}
@@ -83,10 +87,35 @@ jobs:
       - name: Salvează rezultatele
         if: always()   # și când rularea eșuează: aplicația trebuie să vadă ce n-a mers (inclusiv anunțul de mai sus, în Noutăți)
         run: |
-          git config user.name "analist-bot"
-          git config user.email "analist-bot@users.noreply.github.com"
-          git add date/
-          git diff --cached --quiet && exit 0
-          git commit -m "analiza $(date -u +%F)"
-          git pull --rebase origin main
-          git push
+          node --input-type=commonjs <<'JS'
+          const { execFileSync, spawnSync } = require('node:child_process');
+          const git = (...args) => execFileSync('git', args, { stdio: 'inherit' });
+          const stare = (...args) => spawnSync('git', args, { stdio: 'inherit' }).status;
+          const sha = ref => execFileSync('git', ['rev-parse', ref], { encoding: 'utf8' }).trim();
+          const esec = mesaj => { console.error('::error::' + mesaj); process.exit(1); };
+
+          git('config', 'user.name', 'analist-bot');
+          git('config', 'user.email', 'analist-bot@users.noreply.github.com');
+          git('add', '--', 'date/');
+          const schimbari = stare('diff', '--cached', '--quiet');
+          if (schimbari === 0) process.exit(0);
+          if (schimbari !== 1) esec('Nu s-au putut verifica fișierele rezultate.');
+          let baza = sha('HEAD');
+          git('commit', '-m', 'analiza ' + new Date().toISOString().slice(0, 10));
+
+          for (let incercare = 1; incercare <= 3; incercare++) {
+            git('fetch', '--no-tags', 'origin', 'refs/heads/main');
+            const tinta = sha('FETCH_HEAD');
+            if (tinta !== baza) {
+              // Rezultatele criptate depind de datele și motorul din momentul pornirii.
+              if (stare('diff', '--quiet', baza, tinta, '--', 'date/', 'runner/', 'package.json', '.github/workflows/analiza.yml') !== 0) {
+                esec('Datele sau codul analizei s-au actualizat în timpul rulării. Rezultatele publicate au fost păstrate. Pornește o analiză nouă din main.');
+              }
+              git('rebase', '--onto', tinta, baza);
+              baza = tinta;
+            }
+            if (stare('push', 'origin', 'HEAD:refs/heads/main') === 0) process.exit(0);
+            console.log('::warning::GitHub nu a acceptat publicarea la încercarea ' + incercare + '.');
+          }
+          esec('Rezultatele nu au putut fi publicate în main.');
+          JS

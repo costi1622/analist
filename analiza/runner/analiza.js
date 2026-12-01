@@ -3,7 +3,7 @@
 //   MOD=zi        după închiderea bursei US: analiza completă
 //   MOD=intraday  din oră în oră cât e bursa deschisă: doar mișcări mari și praguri de protecție
 import { VERSION, PROFIL, MISCARE_ZI, OCAZII, IMPOZIT, PAZA, TER, COMISION_FX, ACTIUNI_CATALOG, ETF_CATALOG } from './config.js';
-import { referintaZi, costInLei, valoareEtoro, verificariBunSimt, sentimentPiata, verdictCumparare, noteazaJurnal, evalueazaJurnal, rezumatJurnal, indicators, serie, construiesteSnapshot, schimbari, canon, ETICHETE, fmt, dataRo, ziBucuresti, de, oportunitateIntraday, derivaProfil, xirr, aceleasiDepuneri, evolutieConturi, luniDividende, scorIdee, themeOf, monedaOf, raportAnual, ocaziiPlan, miscarePortofoliu, rezumatZi, ziRezumat } from './engine.js';
+import { referintaZi, costInLei, valoareEtoro, verificariBunSimt, sentimentPiata, verdictCumparare, noteazaJurnal, evalueazaJurnal, rezumatJurnal, indicators, serie, construiesteSnapshot, schimbari, canon, ETICHETE, fmt, dataRo, ziBucuresti, de, oportunitateIntraday, derivaProfil, xirr, aceleasiDepuneri, evolutieConturi, luniDividende, scorIdee, themeOf, monedaOf, raportAnual, ocaziiPlan, ziRezumat, bazaMiscare, bugetLunar, planLunar, planExact, sintezaMiscare } from './engine.js';
 import { t212Positions, t212Sumar, etoroPositions, etoroResolve, etoroCandles, fhFundamentale, fhRezultate, paralel,
   bnrAzi, bnrAn, cursLa, cursCumparare, inflatieEurostat, t212Realizat, etoroRealizat, t212Executii, t212Dividende, etoroSigle, t212Instrumente, etoroDrepturi } from './sources.js';
 import { pazaRetea, activitateNoua, alarmeActivitate, scrieEtoro, scopuriScriere } from './paza.js';
@@ -18,7 +18,8 @@ const FUND_TTL = 7 * 864e5; // fundamentalele se reîmprospătează săptămâna
 // deci tot universul (~100) e reîmprospătat în ~4 seri, adică mai des decât o dată pe săptămână. „Rulează analiza” din aplicație
 // reîmprospătează doar primele 12 din vitrină, ca să nu te țină să aștepți.
 const UNIVERS = { seara: 24, vitrina: 12, laCerere: 0, logo: 20 };
-const compact = i => i && { pret: i.pret, sma20: i.sma20, sma50: i.sma50, sma200: i.sma200, rsi: i.rsi, r1a: i.r1a, r3l: i.r3l, deLaMaxim: i.deLaMaxim, volAn: i.volAn };
+const compact = i => i && { data:i.data, dataAn:i.dataAn, pret: i.pret, sma20: i.sma20, sma50: i.sma50, sma200: i.sma200, rsi: i.rsi, r1l:i.r1l,
+  r1a: i.r1a, r3l: i.r3l, deLaMaxim: i.deLaMaxim, volAn: i.volAn, atrPct:i.atrPct };
 const J = (s, d, nume) => citesteJ(s, d, nume);
 
 // Notificările (Web Push direct în aplicație): vezi notificari.js.
@@ -48,8 +49,19 @@ async function citestePozitii(env, erori, conex = {}, extra = {}) {
       if (sum) extra.t212Sumar = sum; }
     catch (e) { erori.push(`Trading 212: ${e.message}`); conex.t212 = { stare: 'eroare', mesaj: sfat('t212', e.message) || e.message }; }
   }
-  try { const r = await pB; if (r.e) throw r.e; const b = r.b; if (b?.USD) { fx = { USD: b.USD, EUR: b.EUR, data: b.data, sursa: 'BNR' }; conex.bnr = { stare: 'ok', mesaj: `1 USD = ${b.USD} lei` }; } }
+  try { const r = await pB; if (r.e) throw r.e; const b = r.b; if (b?.USD) { fx = { ...b, sursa: 'BNR' }; conex.bnr = { stare: 'ok', mesaj: `1 USD = ${b.USD} lei` }; } }
   catch (e) { erori.push(`Curs BNR: ${e.message}. Se folosește cursul dedus din Trading 212.`); conex.bnr = { stare: 'eroare', mesaj: 'Se folosește cursul dedus din Trading 212.' }; }
+  const cursCont = m => m==='RON' ? 1 : fx[m];
+  if (positions.some(p=>!(cursCont(p.contValuta)>0))) {
+    const mesaj = 'Lipsește cursul pentru moneda contului Trading 212.';
+    erori.push(mesaj); conex.t212 = {stare:'eroare',mesaj};
+    positions.length = 0;
+  }
+  for (const p of positions) { p.valueRON *= cursCont(p.contValuta); p.costRON *= cursCont(p.contValuta); }
+  if (extra.t212Sumar && cursCont(extra.t212Sumar.moneda)>0) {
+    const curs = cursCont(extra.t212Sumar.moneda);
+    for (const k of ['investit','cost','cash']) if (extra.t212Sumar[k]!=null) extra.t212Sumar[k] *= curs;
+  } else delete extra.t212Sumar;
   const ronUSD = fx.USD || +env.FX_USDRON || null;
   if (!env.ETORO_USER_KEY) conex.etoro = { stare: 'lipsa', mesaj: 'Adaugă ETORO_API_KEY și ETORO_USER_KEY. Fără ele lipsesc pozițiile de la eToro și graficele.' };
   else if (!ronUSD) { erori.push('eToro: lipsește cursul USD→RON.'); conex.etoro = { stare: 'eroare', mesaj: 'Lipsește cursul USD→RON.' }; }
@@ -192,8 +204,8 @@ async function ruleazaZi(env, KV, paza) {
       const t = themeOf(k), peers = Object.keys(r3).filter(x => x !== k && themeOf(x) === t);
       if (peers.length >= 2 && t !== 'Altele') { m.ref3l = peers.reduce((a, x) => a + r3[x], 0) / peers.length; m.refNume = `sectorul ${t}`; }
       else if (market.VWCE?.ind?.r3l != null) { m.ref3l = market.VWCE.ind.r3l; m.refNume = 'VWCE'; } } }
-  // v0.44: valoarea eToro = unități × prețul de acum
-  const valoriEtoro = demo ? [] : valoareEtoro(positions, market, fx);
+  // Sursa valorii este brokerul; unități × cotația de piață servește doar ca verificare.
+  const valoriEtoro = demo ? [] : valoareEtoro(positions, market, fx, 8, {actualizeaza:false});
   const snap = construiesteSnapshot({ positions, market, azi, fx, profil,
     surse: demo ? ['DEMO'] : ['Trading 212', env.ETORO_USER_KEY && 'eToro', env.FINNHUB_KEY && 'Finnhub', fx.sursa === 'BNR' && 'BNR'].filter(Boolean) });
   snap.versiune = VERSION; snap.demo = demo; snap.erori = erori;
@@ -205,9 +217,8 @@ async function ruleazaZi(env, KV, paza) {
   const lista = Object.entries(univ).filter(([k, u]) => u.ind && (ACTIUNI_CATALOG[k] || ETF_CATALOG[k]) && !snap.pozitii.some(p => p.symbol === k && !p.virtual));
   const top = new Set(lista.filter(([k]) => ACTIUNI_CATALOG[k]).sort((a, b) => (b[1].scor ?? -1) - (a[1].scor ?? -1)).slice(0, UNIVERS.logo).map(([k]) => k));
   const PS = market._peSector || {};
-  snap.candidati = lista.map(([k, u]) => ({ symbol: k, ind: u.ind, fund: u.fund && PS[themeOf(k)] ? { ...u.fund, peSector: PS[themeOf(k)] } : u.fund, rec: u.rec, t212: u.t212, etoro: u.etoro, scor: u.scor, actualizat: new Date(u.t).toISOString().slice(0, 10),
+  snap.candidati = lista.map(([k, u]) => ({ symbol: k, ind: u.ind, fund: u.fund && PS[themeOf(k)] ? { ...u.fund, peSector: PS[themeOf(k)] } : u.fund, rec: u.rec, t212: u.t212, etoro: u.etoro, scor: u.scor, actualizat: u.ind?.data || null,
     ...((top.has(k) || ETF_CATALOG[k]) && (market[k]?.logo || sig[k]?.d) ? { logo: market[k]?.logo || sig[k].d } : {}) }));
-  snap.etfRef = snap.etfRef || (market.VWCE?.ind ? { r1a: market.VWCE.ind.r1a, r3l: market.VWCE.ind.r3l } : null);
   if (!demo) snap.conexiuni = conex;
   if (!demo) {
     // ---- Ora fiecărei surse ----
@@ -240,17 +251,27 @@ async function ruleazaZi(env, KV, paza) {
     if (env.ETORO_USER_KEY) {
       try {
         const bnr = await bnrAn(an);
-        real.tranzactii = real.tranzactii.filter(t => t.broker !== 'eToro'); // istoricul eToro vine complet de fiecare dată
-        real.tranzactii.push(...await etoroRealizat(env, deLa, bnr));
+        const inchise = await etoroRealizat(env, deLa, bnr);
+        real.tranzactii = [...real.tranzactii.filter(t => t.broker !== 'eToro'), ...inchise];
       } catch (e) { erori.push(`Istoric eToro: ${e.message}`); }
     }
-    await KV.put('realizat', JSON.stringify(real)); snap._realizate = real.tranzactii;
-    snap._arhivaRealizat = J(await KV.get('realizatAni'), {});
-    const tot = real.tranzactii.reduce((a, t) => a + (t.lei || 0), 0);
+    await KV.put('realizat', JSON.stringify(real));
+    const arhiva = J(await KV.get('realizatAni'), {});
+    const aniValuta = [real.tranzactii,...Object.values(arhiva)].flat()
+      .filter(t=>t.broker==='Trading 212' && t.moneda && t.moneda!=='RON').map(t=>t.data.slice(0,4));
+    const conversie = aniValuta.length ? await bnrPeAni(KV,[...aniValuta,...aniValuta.map(a=>String(+a-1))],azi) : {};
+    const inLei = t => {
+      if (t.broker!=='Trading 212' || !t.moneda || t.moneda==='RON') return t;
+      const curs = cursLa(conversie,t.data,t.moneda);
+      return {...t,lei:curs>0 && Number.isFinite(t.lei) ? t.lei*curs : null};
+    };
+    snap._realizate = real.tranzactii.map(inLei);
+    snap._arhivaRealizat = Object.fromEntries(Object.entries(arhiva).map(([a,lista])=>[a,lista.map(inLei)]));
+    const tot = snap._realizate.reduce((a, t) => a + (t.lei || 0), 0);
     snap.realizat = {
       an, totalLei: tot, impozitEstimat: Math.max(0, tot) * IMPOZIT.cota / 100, cota: IMPOZIT.cota, termen: IMPOZIT.termen,
-      peBroker: ['Trading 212', 'eToro'].map(b => ({ broker: b, lei: real.tranzactii.filter(t => t.broker === b).reduce((a, t) => a + (t.lei || 0), 0), n: real.tranzactii.filter(t => t.broker === b).length })),
-      faraCurs: real.tranzactii.filter(t => t.lei == null).length,
+      peBroker: ['Trading 212', 'eToro'].map(b => ({ broker: b, lei: snap._realizate.filter(t => t.broker === b).reduce((a, t) => a + (t.lei || 0), 0), n: snap._realizate.filter(t => t.broker === b).length })),
+      faraCurs: snap._realizate.filter(t => t.lei == null).length,
     };
   }
 
@@ -259,7 +280,7 @@ async function ruleazaZi(env, KV, paza) {
   // (la o vânzare costul scade cu cât ai plătit, dar ies din portofoliu banii primiți, adică cost + câștig).
   const costT212 = positions.filter(p => p.broker === 'Trading 212').reduce((a, p) => a + p.costRON, 0);
   const costEtUSD = positions.filter(p => p.broker === 'eToro').reduce((a, p) => a + (p.costUSD ?? p.costRON / (fx.USD || 1)), 0);
-  const vwce = snap.pozitii.find(p => p.symbol === 'VWCE') || snap.pozitii.find(p => p.etf && !p.virtual) || (golConfirmat ? market.VWCE : null);
+  const vwce = market.VWCE || snap.pozitii.find(p=>p.symbol==='VWCE');
   const vwRON = vwce?.ind?.pret && fx.EUR ? vwce.ind.pret * fx.EUR : null;
   let bench = J(await KV.get('bench'), null);
   if (!demo && vwRON && (positions.length || (golConfirmat && bench))) {
@@ -280,6 +301,16 @@ async function ruleazaZi(env, KV, paza) {
   if (!demo) await banii(env, KV, snap, positions, fx, azi, erori, market);
   if (golConfirmat && !snap.evolutie && vechiS?.evolutie) snap.evolutie = vechiS.evolutie;
   if (!demo) await randamenteInLei(KV, snap, azi);
+  if (!demo) {
+    snap.pozitiiExcluse = (extra.etoroToate||[]).filter(p=>p.tipExclus).map(p=>({symbol:p.symbol,broker:'eToro',tip:p.tipExclus}));
+    snap.variatiiZilnice = variatiiLaInchidere(snap);
+    for (const p of snap.pozitii) {
+      p.datePlanLipsa = !pretRecent(p.ind,azi);
+    }
+    const {ramas} = bugetLunar(snap,azi.slice(0,7),profil.contributieTipica);
+    snap.planuri[profil.contributieTipica] = snap.paza?.global || snap.pozitiiExcluse.length || snap.verificare?.t212?.ok===false ? []
+      : planLunar(snap.pozitii,snap.totalRON,ramas,profil).map(l=>planExact(l,snap.pozitii,snap.fx));
+  }
   if (!demo) {
     // ---- Inflația (Eurostat), o dată pe zi; dacă nu răspunde, rămâne ultima citită ----
     let inf = J(await KV.get('inflatie'), null, 'inflația salvată');
@@ -376,8 +407,10 @@ async function notificariZi(env, KV, snap, sch, azi) {
   // 3) rezumatul zilei, la analiza programată de seară: o singură dată pentru fiecare zi nouă de bursă din date
   //    (într-o zi fără bursă nu apare o lumânare nouă, deci cheia există deja și nu se repetă ziua trecută)
   if (env.SCANARE === '1') {
-    const z = ziRezumat(snap.pozitii, azi), rz = z && rezumatZi(z.pozitii, sch);
-    if (rz) await notificaOdata(env, KV, `rezumat:${z.zi}`, rz.titlu, rz.text, 2, '#azi', { silentios: true });
+    const z = ziRezumat(snap.pozitii, azi), rz = z && sintezaMiscare(snap.variatiiZilnice||[]);
+    if (rz?.data===z?.zi && rz.acoperite>0 && rz.acoperite===rz.total) await notificaOdata(env, KV, `rezumat:${z.zi}`,
+      `Sesiunea ${dataRo(rz.data)}: ${rz.pct>=0?'+':''}${fmt(rz.pct)}%`,
+      `Mișcarea estimată a pozițiilor deschise: ${rz.lei>=0?'+':''}${fmt(rz.lei)} lei.`, 2, '#azi', {silentios:true});
   }
   // 4) rezultate trimestriale în 2 zile
   for (const p of snap.pozitii) {
@@ -391,22 +424,41 @@ async function notificariZi(env, KV, snap, sch, azi) {
 // Comparațiile „pe un an” trebuie făcute în aceeași monedă. NVDA în dolari față de VWCE în euro ar include și mișcarea
 // cursului euro/dolar (până la 10% pe an). Convertim randamentul pe un an în lei, cu cursul BNR de acum un an și de azi.
 async function randamenteInLei(KV, snap, azi) {
-  const an = +azi.slice(0, 4), bnr = await bnrPeAni(KV, [String(an - 1), String(an)], azi), d0 = `${an - 1}${azi.slice(4)}`;
-  const f = {}; for (const m of ['USD', 'EUR', 'GBP', 'CHF']) { const c0 = cursLa(bnr, d0, m), c1 = cursLa(bnr, azi, m); if (c0 && c1) f[m] = c1 / c0; }
-  f.RON = 1; snap.fx1a = f;
-  const conv = (r, m) => r == null || !f[m] ? null : ((1 + r / 100) * f[m] - 1) * 100;
-  for (const p of snap.pozitii) if (p.ind?.r1a != null) p.ind.r1aLei = conv(p.ind.r1a, p.moneda);
+  const an = +azi.slice(0, 4);
+  const aniTrecuti = [...snap.pozitii.map(p=>p.ind), ...(snap.candidati||[]).map(p=>p.ind),snap.etfRef]
+    .map(i=>i?.dataAn?.slice(0,4)).filter(a=>/^\d{4}$/.test(a||''));
+  const bnr = await bnrPeAni(KV,[String(an-1),String(an),...aniTrecuti],azi);
+  const curs = (data,m) => m==='RON' ? 1 : cursLa(bnr,data,m==='GBX'?'GBP':m);
+  const conv = (i,m) => {
+    if (!Number.isFinite(i?.r1a) || !i.data || !i.dataAn) return null;
+    const c0=curs(i.dataAn,m), c1=curs(i.data,m);
+    return c0>0 && c1>0 ? ((1+i.r1a/100)*c1/c0-1)*100 : null;
+  };
+  for (const p of snap.pozitii) if (p.ind?.r1a != null) p.ind.r1aLei = conv(p.ind,p.moneda);
   // v0.42: mișcarea ultimei zile în lei (prețul × cursul BNR din ziua lui, față de ziua dinainte) și cursul pe fiecare zi din serie,
   // ca riscul (volatilitatea) să fie cel din lei, adică cel pe care îl vezi tu în cont
   for (const p of snap.pozitii) {
     const m = p.moneda, i = p.ind; if (!m || !i) continue;
     if (m === 'RON') { if (i.r1z != null) i.r1zLei = i.r1z; continue; }
-    if (i.r1z != null && i.data && i.dataPrec) { const c1 = cursLa(bnr, i.data, m), c0 = cursLa(bnr, i.dataPrec, m); if (c1 && c0) i.r1zLei = ((1 + i.r1z / 100) * c1 / c0 - 1) * 100; }
-    if (p.serie?.d?.length) { const fx = p.serie.d.map(d => cursLa(bnr, d, m)); if (fx.every(x => x > 0)) p.serie.fx = fx.map(x => +x.toFixed(4)); }
+    if (i.r1z != null && i.data && i.dataPrec) { const c1=curs(i.data,m),c0=curs(i.dataPrec,m); if (c1 && c0) i.r1zLei = ((1 + i.r1z / 100) * c1 / c0 - 1) * 100; }
+    if (p.serie?.d?.length) { const fx=p.serie.d.map(d=>curs(d,m)); if(fx.every(x=>x>0)) p.serie.fx=fx; }
   }
   snap.fxIst = Object.fromEntries(Object.keys(bnr).sort().slice(-12).map(d => [d, Object.fromEntries(['USD', 'EUR', 'GBP', 'CHF'].filter(m => bnr[d][m]).map(m => [m, bnr[d][m]]))]));
-  for (const c of snap.candidati || []) if (c.ind?.r1a != null) c.ind.r1aLei = conv(c.ind.r1a, ETF_CATALOG[c.symbol] ? 'EUR' : monedaOf(c.symbol));
-  if (snap.etfRef?.r1a != null) snap.etfRef.r1aLei = conv(snap.etfRef.r1a, 'EUR');
+  for (const c of snap.candidati || []) if(c.ind?.r1a!=null) c.ind.r1aLei=conv(c.ind,monedaOf(c.symbol));
+  if (snap.etfRef?.r1a != null) snap.etfRef.r1aLei=conv(snap.etfRef,'EUR');
+}
+function pretRecent(ind, azi) {
+  const zile = (Date.parse(azi)-Date.parse(ind?.data))/864e5;
+  return ind?.pret>0 && zile>=0 && zile<=4;
+}
+function randMiscare(p, valoare, procent, data) {
+  return {broker:p.broker,symbol:p.symbol,valoare, baza:bazaMiscare(valoare,procent),data};
+}
+function variatiiLaInchidere(snap) {
+  return snap.pozitii.flatMap(p=>(p.brokers || []).map(b=>{
+    const procent = b.symbol===p.symbol && !p.deVerificat && pretRecent(p.ind,snap.azi) ? p.ind.r1zLei : null;
+    return randMiscare(b,b.valueRON,procent,p.ind?.data);
+  }));
 }
 
 // Banii tăi în timp: execuțiile Trading 212 (cu comisioane), dividendele, loturile eToro -> randament real și costuri.
@@ -424,40 +476,84 @@ async function bnrPeAni(KV, ani, azi, lipsa = null) {
 async function banii(env, KV, snap, positions, fx, azi, erori, market = {}) {
   snap._execNoi = [];
   const ex = J(await KV.get('executii'), { lista: [], cursor: null, complet: false });
-  const div = J(await KV.get('dividende'), { lista: [] });
+  if (ex.schema!==2) { ex.schema=2; ex.complet=false; ex.cursor=null; }
+  const div = J(await KV.get('dividende'), { lista: [], cursor:null, complet:false });
+  if (div.schema!==2) { div.schema=2; div.complet=false; div.cursor=null; }
+  let istoricT212Ok = true, dividendeT212Ok = true;
   if (env.T212_KEY) {
     // execuțiile și dividendele sunt endpoint-uri diferite, cu limite separate: se citesc în paralel
     await Promise.all([(async () => { try {
       const stiute = new Set(ex.lista.map(x => x.id));
       if (ex.lista.length) { const n = await t212Executii(env, stiute, null, 2); ex.lista.push(...n.executii); snap._execNoi.push(...n.executii); }
-      if (!ex.complet) { const v = await t212Executii(env, stiute, ex.cursor, 4); ex.lista.push(...v.executii); ex.cursor = v.urm; ex.complet = !v.urm; snap._execNoi.push(...v.executii); }
+      if (!ex.complet) { const v = await t212Executii(env, new Set(), ex.cursor, 4); ex.lista.push(...v.executii); ex.cursor = v.urm; ex.complet = !v.urm; snap._execNoi.push(...v.executii.filter(x=>!stiute.has(x.id))); }
       ex.lista = [...new Map(ex.lista.map(x => [x.id, x])).values()];
-    } catch (e) { erori.push(`Execuții Trading 212: ${e.message}`); } })(),
-    (async () => { try { const st = new Set(div.lista.map(x => x.id)); div.lista.push(...await t212Dividende(env, st)); }
-    catch (e) { if (COD(e.message) === 403) div.faraPermisiune = true; else erori.push(`Dividende Trading 212: ${e.message}`); } })()]);
+      snap._execNoi = [...new Map(snap._execNoi.map(x=>[x.id,x])).values()];
+    } catch (e) { istoricT212Ok = false; erori.push(`Execuții Trading 212: ${e.message}`); } })(),
+    (async () => { try {
+      // Reîmprospătează începutul și continuă istoricul mai vechi fără să numere din nou plățile cunoscute.
+      const st = new Set(div.lista.map(x=>x.id));
+      const noi = div.lista.length ? await t212Dividende(env,st,null,2) : null;
+      const vechi = div.cursor || !div.complet ? await t212Dividende(env,new Set(),div.cursor,4) : null;
+      const vazute = [...(div.goluri||[]), ...(noi?.urm ? [noi.urm] : [])];
+      if (!vechi && vazute.length) {
+        const supliment = await t212Dividende(env,new Set(),vazute.shift(),4);
+        div.lista.push(...supliment.dividende);
+        if (supliment.urm) vazute.unshift(supliment.urm);
+      }
+      if (vechi) { div.cursor=vechi.urm; div.complet=!vechi.urm; }
+      div.goluri = [...new Set(vazute)];
+      div.lista = [...new Map([...div.lista,...(vechi?.dividende||[]),...(noi?.dividende||[])].map(x=>[x.id,x])).values()];
+      div.faraPermisiune = false;
+    }
+    catch (e) { dividendeT212Ok = false; if (COD(e.message) === 403) div.faraPermisiune = true; else erori.push(`Dividende Trading 212: ${e.message}`); } })()]);
     await KV.put('executii', JSON.stringify(ex)); await KV.put('dividende', JSON.stringify(div));
   }
   // randamentul real (XIRR): fiecare sumă cu data ei; azi, valoarea pozițiilor ca „ieșire”
   const flux = [];
-  for (const x of ex.lista) flux.push({ data: x.data, suma: x.tip === 'vanzare' ? x.lei : -x.lei });
-  for (const d of div.lista) flux.push({ data: d.data, suma: d.lei });
+  const monedeT212 = positions.filter(p=>p.broker==='Trading 212').map(p=>p.contValuta);
+  const contT212Ron = monedeT212.length && monedeT212.every(m=>m==='RON');
+  const executiiRON = ex.lista.filter(x=>x.monedaCont==='RON' || (!x.monedaCont && contT212Ron));
+  for (const x of executiiRON) flux.push({ data: x.data, suma: x.tip === 'vanzare' ? x.lei : -x.lei });
   const et = positions.filter(p => p.broker === 'eToro');
   // loturile eToro: dolarii din ziua deschiderii, la cursul BNR din acea zi (nu la cel de azi)
   const aniNec = [...ex.lista, ...div.lista, ...et.flatMap(p => p.loturi || [])].map(x => String(x.data).slice(0, 4)).filter(a => /^\d{4}$/.test(a));
   // v0.43: și anul dinaintea celui mai vechi lot (o cumpărare din 1–2 ianuarie ia cursul din ultima zi a anului trecut)
   const aniLipsa = [], primAn = aniNec.length ? String(Math.min(...aniNec.map(Number)) - 1) : null;
   const bnr = await bnrPeAni(KV, [...aniNec, ...(primAn ? [primAn] : []), azi.slice(0, 4)], azi, aniLipsa);
-  let farCurs = 0;
-  for (const p of et) for (const l of p.loturi || []) { const c = cursCumparare(bnr, l.data, 'USD'); if (!c) farCurs++; flux.push({ data: l.data, suma: -l.usd * (c || fx.USD || 0) }); }
+  const incasari = div.lista.map(d=>{
+    const moneda = d.moneda || (contT212Ron || (executiiRON.length && executiiRON.length===ex.lista.length) ? 'RON' : null);
+    const curs = moneda==='RON' ? 1 : moneda ? cursLa(bnr,d.data,moneda) : null;
+    return curs>0 && Number.isFinite(Date.parse(d.data)) && Number.isFinite(d.lei) ? {...d,lei:d.lei*curs} : null;
+  }).filter(Boolean);
+  const dividendeComplete = !!div.complet && !div.goluri?.length && dividendeT212Ok && !div.faraPermisiune && incasari.length===div.lista.length;
+  for (const d of incasari) flux.push({ data:d.data, suma:d.lei });
+  const luna = azi.slice(0,7), lunaCurenta = d => d?.startsWith(luna+'-') && d<=azi;
+  const detectat = broker => (snap.operatiuni||[]).reduce((a,o)=>
+    o.broker===broker && o.tip==='cumparare' && lunaCurenta(o.data) && o.lei>0 ? a+o.lei : a,0);
+  const t212Masurat = ex.lista.filter(x=>x.tip==='cumparare' && lunaCurenta(x.data)).reduce((a,x)=>{
+    const moneda = x.monedaCont || (contT212Ron ? 'RON' : null);
+    const curs = moneda==='RON' ? 1 : moneda ? cursLa(bnr,x.data,moneda) : null;
+    return a+(curs>0 ? x.lei*curs : 0);
+  },0);
+  const eToroMasurat = et.flatMap(p=>p.loturi||[]).filter(l=>lunaCurenta(l.data)).reduce((a,l)=>a+l.usd*(cursCumparare(bnr,l.data,'USD')||0),0);
+  const sursePlati = [{broker:'Trading 212', masurat:t212Masurat},{broker:'eToro', masurat:eToroMasurat}].map(s=>{
+    const masuratComplet = s.broker==='Trading 212' && ex.complet && istoricT212Ok && executiiRON.length===ex.lista.length
+      && executiiRON.filter(x=>x.tip==='cumparare' && lunaCurenta(x.data)).every(x=>x.lei>0);
+    const detectie = detectat(s.broker);
+    return {broker:s.broker, lei:masuratComplet ? s.masurat : Math.max(s.masurat,detectie),
+      estimat: s.broker==='eToro' ? !!env.ETORO_USER_KEY : !!env.T212_KEY && !masuratComplet};
+  });
+  snap.investitiiLunare = {luna, lei:sursePlati.reduce((a,s)=>a+s.lei,0), estimat:sursePlati.some(s=>s.estimat), surse:sursePlati};
   // v0.42: costul pozițiilor eToro în lei, cu cursul BNR din ziua fiecărei cumpărări (nu cu cel de azi). Altfel, câștigul sau
   // pierderea din curs (dolarul a urcat de la ~4,29 la ~4,75 lei în 2026) nu apărea nicăieri. Cum faci și la impozit.
   const costLei = {};
   // diagnosticul: câte poziții au costul la cursul din ziua cumpărării și, pentru celelalte, de ce nu
   const diag = { pozitii: et.length, laCumparare: 0, faraData: [], faraCurs: [], aniLipsa: aniLipsa.filter(x => x.an !== primAn) };
   for (const p of et) {
-    const c = costInLei(p.costUSD, p.loturi, d => cursCumparare(bnr, d, 'USD'));
+    const sumaLoturi = (p.loturi||[]).reduce((a,l)=>a+l.usd,0);
+    const c = Math.abs(sumaLoturi-p.costUSD)<=0.01 ? costInLei(p.costUSD, p.loturi, d => cursCumparare(bnr, d, 'USD')) : null;
     if (c != null) { costLei[p.symbol] = c; diag.laCumparare++; }
-    else if (!(p.loturi || []).some(l => l.data && l.usd > 0)) diag.faraData.push(canon(p.symbol));
+    else if (Math.abs(sumaLoturi-p.costUSD)>0.01) diag.faraData.push(canon(p.symbol));
     else diag.faraCurs.push(canon(p.symbol));
   }
   snap.costEtoroDiag = diag;
@@ -470,10 +566,13 @@ async function banii(env, KV, snap, positions, fx, azi, erori, market = {}) {
   }
   if (schimbat) snap.costRON = snap.pozitii.filter(g => !g.virtual).reduce((a, g) => a + g.costRON, 0);
   snap.costEtoroLaCumparare = Object.keys(costLei).length;
-  const valT = positions.filter(p => p.broker === 'Trading 212').reduce((a, p) => a + p.valueRON, 0), valE = et.reduce((a, p) => a + p.valueRON, 0);
-  const costT = positions.filter(p => p.broker === 'Trading 212').reduce((a, p) => a + p.costRON, 0);
-  const netT = ex.lista.reduce((a, x) => a + (x.tip === 'vanzare' ? -x.lei : x.lei), 0);
-  const completT = ex.complet && Math.abs(netT - costT) <= Math.max(costT * 0.25, 50); // istoricul acoperă ce ai acum
+  const valT = positions.filter(p => p.broker === 'Trading 212').reduce((a, p) => a + p.valueRON, 0);
+  const cantitati = new Map(), ajusteaza = (s,q) => cantitati.set(s,(cantitati.get(s)||0)+q);
+  for (const x of executiiRON) if (x.unitati>0) ajusteaza(x.symbol,x.tip==='vanzare'?-x.unitati:x.unitati);
+  for (const p of positions.filter(p=>p.broker==='Trading 212')) ajusteaza(p.symbol,-p.qty);
+  const completT = ex.complet && istoricT212Ok && dividendeComplete
+    && executiiRON.length===ex.lista.length && executiiRON.every(x=>x.unitati>0 && x.lei>0)
+    && [...cantitati.values()].every(x=>Number.isFinite(x) && Math.abs(x)<0.00001);
   // același flux de bani, pus integral în VWCE la prețul zilei respective (preț în EUR × cursul BNR EUR din acea zi)
   let vw = null, vwIst = null;
   try {
@@ -493,19 +592,26 @@ async function banii(env, KV, snap, positions, fx, azi, erori, market = {}) {
     const zileBnr = Object.keys(bnr).sort();
     const curs = (d, m) => { let lo = 0, hi = zileBnr.length - 1, r = -1; while (lo <= hi) { const k = (lo + hi) >> 1; if (zileBnr[k] <= d) { r = k; lo = k + 1; } else hi = k - 1; }
       return (r >= 0 ? bnr[zileBnr[r]]?.[m] : null) || fx[m] || null; };
-    const poz = positions.map(p => { const s = canon(p.symbol), sp = snap.pozitii.find(x => x.symbol === s), se = market[s]?.serie || sp?.serie;
+    const poz = positions.filter(p=>p.symbol===canon(p.symbol)).map(p => { const s = canon(p.symbol), sp = snap.pozitii.find(x => x.symbol === s), se = market[s]?.serie || sp?.serie;
       return { cont: p.broker, sym: p.symbol, qty: p.qty, valueRON: p.valueRON, d: se?.d, c: se?.c, moneda: sp?.moneda || monedaOf(s), loturi: p.loturi }; }).filter(p => p.d?.length);
-    snap.evolutie = evolutieConturi(poz, ex.lista.map(x => ({ data: x.data, sym: x.symbol, tip: x.tip, lei: x.lei })), curs, vwIst?.d?.length ? vwIst : market.VWCE?.serie);
+    snap.evolutie = evolutieConturi(poz, executiiRON.map(x => ({ data: x.data, sym: x.symbol, tip: x.tip, lei: x.lei })), curs, vwIst?.d?.length ? vwIst : market.VWCE?.serie);
   } catch (e) { erori.push(`Evoluția conturilor: ${e.message}`); }
-  flux.push({ data: azi, suma: valT + valE });
-  const r = xirr(flux), prima = flux.filter(x => x.suma < 0).map(x => x.data).sort()[0] || null;
-  snap.randament = { anual: r, dela: prima, complet: completT && !farCurs, executii: ex.lista.length, inCurs: !ex.complet,
-    vwce: vw ? { anual: vw.anual, valoare: vw.valoare } : null };
+  flux.push({ data: azi, suma: valT });
+  const r = completT ? xirr(flux) : null, prima = flux.filter(x => x.suma < 0).map(x => x.data).sort()[0] || null;
+  const t212 = {anual:r, dela:prima, asOf:azi, complet:completT,
+    motiv: completT ? '' : 'Istoricul execuțiilor sau dividendelor Trading 212 este incomplet ori nereconciliat.',
+    vwce: vw && completT ? { anual: vw.anual, valoare: vw.valoare } : null};
+  snap.randament = {...t212, metodologie:2, executii:ex.lista.length, inCurs:!ex.complet, conturi:{'Trading 212':t212}};
+  if (env.ETORO_USER_KEY) {
+    const motiv = 'Istoricul eToro disponibil nu acoperă toate cumpărările, vânzările și dividendele.';
+    snap.randament.conturi.eToro = {anual:null, complet:false, motiv};
+    Object.assign(snap.randament,{anual:null,complet:false,motiv,vwce:null});
+  }
   // costuri
-  const comis = ex.lista.reduce((a, x) => a + (x.taxe || 0), 0), comisFX = ex.lista.reduce((a, x) => a + (x.taxeFX || 0), 0);
+  const comis = executiiRON.reduce((a, x) => a + (x.taxe || 0), 0), comisFX = executiiRON.reduce((a, x) => a + (x.taxeFX || 0), 0);
   const ter = snap.pozitii.reduce((a, p) => a + (TER[p.symbol] ? p.valueRON * TER[p.symbol] / 100 : 0), 0);
   const fxAn = snap.profil.contributieTipica * 12 * (COMISION_FX['Trading 212'] || 0) / 100;
-  snap.costuri = { platite: comis, platiteFX: comisFX, ter, fxAn, totalAn: ter + fxAn, procentAn: (ter + fxAn) / (snap.totalRON || 1) * 100, complet: ex.complet };
+  snap.costuri = { platite: comis, platiteFX: comisFX, ter, fxAn, totalAn: ter + fxAn, procentAn: snap.totalRON>0 ? (ter + fxAn) / snap.totalRON * 100 : null, complet: ex.complet && istoricT212Ok && executiiRON.length===ex.lista.length };
   // dividende
   // Estimarea: randamentul anunțat × valoarea de azi, doar la acțiuni (ETF-urile tale sunt cu acumulare: nu plătesc nimic în cont).
   // Net: statul companiei reține la sursă, iar România cere 16% în total, scăzând ce s-a reținut deja (fără să dea înapoi diferența).
@@ -515,16 +621,16 @@ async function banii(env, KV, snap, positions, fx, azi, erori, market = {}) {
   const taxa = sym => Math.max(16, RETINERE[Object.keys(RETINERE).find(k => sym.endsWith(k))] ?? 10);
   const cuDiv = snap.pozitii.filter(p => !p.etf && !ETF_CATALOG[p.symbol] && !p.virtual && p.fund?.randDiv > 0);
   const an = azi.slice(0, 4), estimat = cuDiv.reduce((a, p) => a + p.valueRON * p.fund.randDiv / 100, 0), net = cuDiv.reduce((a, p) => a + p.valueRON * p.fund.randDiv / 100 * (1 - taxa(p.symbol) / 100), 0);
-  snap.dividende = { incasateAn: div.lista.filter(d => d.data.startsWith(an)).reduce((a, d) => a + d.lei, 0), incasateTot: div.lista.reduce((a, d) => a + d.lei, 0),
-    estimatAn: estimat, netAn: net, randament: estimat / (snap.totalRON || 1) * 100, ultimele: [...div.lista].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 12), faraPermisiune: !!div.faraPermisiune,
+  snap.dividende = { incasateAn: incasari.filter(d => d.data.startsWith(an)).reduce((a, d) => a + d.lei, 0), incasateTot: incasari.reduce((a, d) => a + d.lei, 0),
+    estimatAn: estimat, netAn: net, randament: estimat / (snap.totalRON || 1) * 100, ultimele: [...incasari].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 12), faraPermisiune: !!div.faraPermisiune, complet:dividendeComplete,
     peActiune: cuDiv.map(p => ({ symbol: p.symbol, randDiv: p.fund.randDiv, lei: p.valueRON * p.fund.randDiv / 100, net: p.valueRON * p.fund.randDiv / 100 * (1 - taxa(p.symbol) / 100), taxa: taxa(p.symbol) })).sort((a, b) => b.lei - a.lei),
-    luni: luniDividende(div.lista, azi, canon) };
+    luni: luniDividende(incasari, azi, canon) };
   // ---- Raportul anual pentru Declarația Unică: anul curent și, până la termenul de depunere (mai), anul trecut ----
   { const anT = String(+an - 1), arh = snap._arhivaRealizat || {}, toate = [...(snap._tranzactiiAn || []), ...Object.values(arh).flat()];
-    snap.raportAnual = { [an]: raportAnual(an, toate, div.lista) };
-    if (+azi.slice(5, 7) <= 6 && (arh[anT]?.length || div.lista.some(d => d.data.startsWith(anT)))) snap.raportAnual[anT] = raportAnual(anT, toate, div.lista);
+    snap.raportAnual = { [an]: raportAnual(an, toate, incasari) };
+    if (+azi.slice(5, 7) <= 6 && (arh[anT]?.length || incasari.some(d => d.data.startsWith(anT)))) snap.raportAnual[anT] = raportAnual(anT, toate, incasari);
     snap.raportAnual._detalii = { tranzactii: toate.filter(t => t.data >= `${anT}-01-01`).map(t => ({ b: t.broker === 'eToro' ? 'E' : 'T', d: t.data, s: t.symbol || (t.instrumentId ? '#' + t.instrumentId : ''), l: t.lei == null ? null : Math.round(t.lei * 100) / 100 })),
-      dividende: div.lista.filter(d => d.data >= `${anT}-01-01`).map(d => ({ d: d.data, s: d.symbol, l: Math.round(d.lei * 100) / 100 })) }; }
+      dividende: incasari.filter(d => d.data >= `${anT}-01-01`).map(d => ({ d: d.data, s: d.symbol, l: Math.round(d.lei * 100) / 100 })) }; }
   delete snap._arhivaRealizat; delete snap._tranzactiiAn;
 }
 // Alertele de preț setate de tine: o singură notificare pe alertă, apoi rămâne marcată ca atinsă.
@@ -550,18 +656,19 @@ export async function ruleazaIntraday(env, KV) {
   const erori = [];
   if (!snap) return { mod: 'intraday', erori: ['Nicio analiză zilnică încă.'], pozitii: [] };
   const conex = {};
-  const { positions } = await citestePozitii(env, erori, conex);
+  const extra = {};
+  const { positions, fx } = await citestePozitii(env, erori, conex, extra);
   if (conex.t212?.stare === 'eroare' || conex.etoro?.stare === 'eroare') return { mod: 'intraday', erori, pozitii: [] };
   // v0.42: „azi” se măsoară față de închiderea de ieri. Dacă ultima analiză a rulat în timpul ședinței, prețul ei e deja de azi,
   // iar mișcarea față de el ar arăta doar ce s-a întâmplat de atunci (de exemplu +0,04% în loc de −2,24%).
   const refZi = p => referintaZi(p.ind, azi);
   const ref = Object.fromEntries(snap.pozitii.map(p => [p.symbol, p.ind?.pret ? { ...p, ind: { ...p.ind, pret: refZi(p).pret }, _snapPret: p.ind.pret, _dataRef: refZi(p).data } : p]));
-  let fxAcum = null; try { fxAcum = await bnrAzi(); } catch (e) { tacut('cursul BNR de azi (mișcarea în lei rămâne în moneda acțiunii)', e); }
+  const fxAcum = fx.sursa==='BNR' ? fx : null;
   const fxLa = (d, m) => { if (!d || !snap.fxIst) return null; const k = Object.keys(snap.fxIst).filter(x => x <= d).sort().pop(); return k ? snap.fxIst[k][m] : null; };
   const pret = {};
   for (const p of positions) { const s = canon(p.symbol); if (p.price > 0) pret[s] = p.price; }
   const alt = {}; await verificaAlerte(env, KV, alt, pret, azi);
-  const pozitii = [], variAzi = {};
+  const pozitii = [];
   // prețuri cu mișcări imposibile (erori de date, divizări) nu intră în niciun calcul de mai jos
   const pretBun = Object.fromEntries(Object.entries(pret).filter(([s, pr]) => { const r = ref[s]; return !r?.ind?.pret || Math.abs((pr / r.ind.pret - 1) * 100) <= PAZA.miscareZi; }));
   const plan = snap.planuri?.[snap.profil?.contributieTipica] || [];
@@ -583,7 +690,6 @@ export async function ruleazaIntraday(env, KV) {
     const prag = Math.max(MISCARE_ZI.prag, MISCARE_ZI.multATR * (r.ind.atrPct || 0));
     // 1) oportunitate: are prioritate față de alerta de mișcare (aceeași acțiune, un singur mesaj)
     const op = oportunitateIntraday(r, pr), oc = !op && ocazii[s];
-    variAzi[s] = vari;
     const m = r.moneda, c0 = m === 'RON' ? 1 : fxLa(r._dataRef, m), c1 = m === 'RON' ? 1 : fxAcum?.[m];
     const varLei = c0 && c1 ? ((1 + vari / 100) * c1 / c0 - 1) * 100 : null;
     pozitii.push({ symbol: s, pret: pr, var: vari, ...(varLei != null ? { varLei } : {}), fs: r._snapPret ? pr / r._snapPret : 1, prag, ...(op ? { oportunitate: op.text } : {}), ...(oc ? { ocaziePlan: true } : {}) });
@@ -612,14 +718,30 @@ export async function ruleazaIntraday(env, KV) {
     }
   }
   // 3) portofoliul întreg se mișcă mult azi
-  const mp = miscarePortofoliu(snap.pozitii.filter(p => !p.virtual), variAzi);
-  if (mp && Math.abs(mp.pct) >= OCAZII.portofoliuZi) {
+  const acum = new Date();
+  const variatiiZilnice = positions.map(p=>{
+    const r = ref[p.symbol], m = monedaOf(p.symbol,p.currency);
+    const european = /\.(DE|AS|PA|MI|MC|L|SW|BR|VI|LS|HE|ST|CO|OL)$/.test(p.symbol) || ['EUR','GBP','CHF','GBX'].includes(m);
+    const local = new Intl.DateTimeFormat('en-GB',{timeZone:european?'Europe/Berlin':'America/New_York',hour:'2-digit',minute:'2-digit',weekday:'short',hourCycle:'h23'}).formatToParts(acum);
+    const {hour,minute,weekday} = Object.fromEntries(local.map(x=>[x.type,x.value]));
+    const sedintaInceputa = !['Sat','Sun'].includes(weekday) && +hour*60 + +minute >= (european?540:570);
+    const mFX = m==='GBX' ? 'GBP' : m;
+    const distanta = (Date.parse(azi)-Date.parse(r?._dataRef))/864e5;
+    const c0 = m==='RON' ? 1 : fxLa(r?._dataRef,mFX), c1 = m==='RON' ? 1 : fxAcum?.[mFX];
+    const ret = p.price>0 && r?.ind?.pret>0 ? p.price/r.ind.pret : null;
+    const procent = sedintaInceputa && distanta>0 && distanta<=4 && c0>0 && c1>0 && ret!=null && Math.abs(ret-1)*100<=PAZA.miscareZi
+      ? (ret*c1/c0-1)*100 : null;
+    return randMiscare(p,p.valueRON,procent,azi);
+  });
+  const mp = sintezaMiscare(variatiiZilnice);
+  if (mp.acoperite && mp.acoperite===mp.total && Math.abs(mp.pct) >= OCAZII.portofoliuZi) {
     const f = x => `${x.symbol} ${x.vari > 0 ? '+' : '−'}${fmt(Math.abs(x.vari))}%`, lei = String(Math.round(Math.abs(mp.lei))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    const det = [mp.sus.length ? 'Sus: ' + mp.sus.map(f).join(', ') + '.' : '', mp.jos.length ? 'Jos: ' + mp.jos.map(f).join(', ') + '.' : ''].filter(Boolean).join(' ');
+    const top = [...variatiiZilnice].sort((a,b)=>Math.abs(b.valoare-b.baza)-Math.abs(a.valoare-a.baza)).slice(0,2);
+    const det = top.map(x=>f({...x,vari:(x.valoare/x.baza-1)*100})).join(', ')+'.';
     await notificaOdata(env, KV, `portofoliu:${azi}:${mp.pct > 0 ? 'sus' : 'jos'}`, `Portofoliul ${mp.pct > 0 ? '+' : '−'}${fmt(Math.abs(mp.pct))}% azi`,
       `Aproximativ ${mp.pct > 0 ? '+' : '−'}${lei} lei față de ieri. ${det} ${mp.pct < 0 ? 'Scăderile de o zi sunt normale. Dacă ai bani pentru planul lunii, prețurile sunt acum mai mici.' : 'Nu e nimic de făcut.'}`.replace(/\s+/g, ' ').trim(), 4, '#azi');
   }
-  const out = { mod: 'intraday', generat: new Date().toISOString(), pozitii, erori, ...(mp ? { portofoliu: { pct: mp.pct, lei: mp.lei } } : {}) };
+  const out = { mod: 'intraday', generat: acum.toISOString(), pozitii, erori, variatiiZilnice, ...(mp.acoperite ? { portofoliu:mp } : {}) };
   out.alerteAtinse = alt.alerteAtinse; out.tacute = tacute();
   await KV.put('intraday', JSON.stringify(out));
   return out;
@@ -632,17 +754,17 @@ export function verificaSume(positions, sumar, valoriEtoro = []) {
   const out = {};
   const t = positions.filter(p => p.broker === 'Trading 212');
   if (sumar?.investit != null && t.length) {
-    const calc = t.reduce((a, p) => a + p.valueRON, 0), dif = sumar.investit ? (calc / sumar.investit - 1) * 100 : 0;
-    out.t212 = { calculat: calc, raportat: sumar.investit, difPct: dif, ok: Math.abs(dif) <= PAZA.dif_broker };
+    const calc = t.reduce((a, p) => a + p.valueRON, 0), dif = sumar.investit ? (calc / sumar.investit - 1) * 100 : null;
+    out.t212 = { calculat: calc, raportat: sumar.investit, difPct: dif, ok: dif==null ? calc===0 : Math.abs(dif) <= PAZA.dif_broker };
   }
   const e = positions.filter(p => p.broker === 'eToro');
   if (e.length) { const nem = e.filter(p => String(p.symbol).startsWith('ETORO#'));
     // v0.44: totalul calculat (unități × preț) față de totalul raportat de eToro; diferențe mici vin din prețul mai proaspăt
-    const v = valoriEtoro.filter(x => x.calc != null), api = v.reduce((a, x) => a + x.api, 0), calc = v.reduce((a, x) => a + (x.aplicat ? x.calc : x.api), 0);
+    const v = valoriEtoro.filter(x => x.calc != null), api = v.reduce((a, x) => a + x.api, 0), calc = v.reduce((a, x) => a + x.calc, 0);
     const dif = api ? (calc / api - 1) * 100 : 0;
     out.etoro = { pozitii: e.length, nerecunoscute: nem.map(p => p.symbol), ...(api ? { calculatUSD: +calc.toFixed(2), raportatUSD: +api.toFixed(2), difPct: +dif.toFixed(2) } : {}),
-      ok: !nem.length && Math.abs(dif) <= PAZA.dif_etoro && v.every(x => x.aplicat) }; }
-  out.ok = Object.values(out).every(x => x.ok);
+      ok: !nem.length && v.length===e.length && Math.abs(dif) <= PAZA.dif_etoro && v.every(x => x.aplicat) }; }
+  out.ok = Object.keys(out).length>0 && Object.values(out).every(x => x.ok);
   return out;
 }
 

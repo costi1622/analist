@@ -2,6 +2,7 @@
 // Surse de date: Trading 212, eToro, Finnhub, BNR.
 // Toate cheile vin din env (GitHub Secrets), niciodată din cod.
 import { T212_SUFFIX, SYMBOL_OVERRIDES, ETORO_SYMBOL } from './config.js';
+import { ziBucuresti } from './engine.js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Limita Trading 212 pentru istoric: 6 cereri pe minut, pe fiecare endpoint. Așteptăm doar când chiar ar fi depășită,
@@ -62,7 +63,10 @@ export async function t212Positions(env) {
   const out = rows.map(p => {
     const w = p.walletImpact || {};
     const cur = p.instrument?.currency;
-    if (cur && p.quantity * p.currentPrice > 0 && w.currentValue) fx[cur] = w.currentValue / (p.quantity * p.currentPrice);
+    if (!p.instrument?.ticker || !Number.isFinite(w.currentValue) || !Number.isFinite(w.totalCost) || !w.currency) {
+      throw new Error('O poziție nu are simbol, valoare sau cost în răspunsul brokerului.');
+    }
+    if (w.currency === 'RON' && cur && p.quantity * p.currentPrice > 0 && w.currentValue) fx[cur] = w.currentValue / (p.quantity * p.currentPrice);
     return {
       broker: 'Trading 212', symbol: t212Symbol(p.instrument?.ticker || ''), name: p.instrument?.name,
       qty: p.quantity, price: p.currentPrice, avg: p.averagePricePaid, currency: cur,
@@ -104,21 +108,24 @@ export async function etoroPositions(env, ronPerUSD, toate = null) {
   const byId = {};
   for (const p of pos) {
     // pentru paza: TOATE pozițiile, inclusiv cele short sau cu efect de levier, pe care analiza nu le folosește
-    if (toate) toate.push({ id: String(pick(p, 'positionId') ?? `${pick(p, 'instrumentId')}:${pick(p, 'openDateTime', 'openTimestamp', 'openDate') || ''}:${pick(p, 'amount') ?? ''}`), instr: pick(p, 'instrumentId', 'instrumentID'), cumparare: pick(p, 'isBuy') !== false,
-      data: String(pick(p, 'openDateTime', 'openTimestamp', 'openDate') || '').slice(0, 10) || null, usd: +pick(p, 'amount') || 0 });
-    if (pick(p, 'isBuy') === false) continue; // fără poziții short în etapa 1
+    const tipExclus = pick(p,'isBuy') === false ? 'Short' : +pick(p,'leverage') > 1 ? 'Cu levier' : '';
+    const deschidere = String(pick(p, 'openDateTime', 'openTimestamp', 'openDate') || '');
+    const data = Number.isFinite(Date.parse(deschidere)) ? ziBucuresti(new Date(deschidere)) : null;
+    if (toate) toate.push({ id: String(pick(p, 'positionId') ?? `${pick(p, 'instrumentId')}:${deschidere}:${pick(p, 'amount') ?? ''}`), instr: pick(p, 'instrumentId', 'instrumentID'), cumparare: pick(p, 'isBuy') !== false,
+      data, usd: +pick(p, 'amount') || 0, ...(tipExclus ? {tipExclus} : {}) });
+    if (tipExclus) continue;
     const id = pick(p, 'instrumentId', 'instrumentID');
-    const amount = +pick(p, 'amount') || 0;
-    const pnl = +(pick(p, 'pnL') ?? pick(pick(p, 'unrealizedPnL') || {}, 'pnL') ?? 0);
+    const amount = +pick(p, 'amount');
+    const pnl = +(pick(p, 'pnL') ?? pick(pick(p, 'unrealizedPnL') || {}, 'pnL'));
+    if (!id || !Number.isFinite(amount) || !Number.isFinite(pnl)) throw new Error('O poziție eToro nu are instrument, cost sau profit nerealizat.');
     const units = +pick(p, 'units') || 0;
     const rate = +(pick(p, 'closeRate') ?? pick(pick(p, 'unrealizedPnL') || {}, 'closeRate') ?? 0);
     const g = byId[id] ||= { id, amount: 0, pnl: 0, units: 0, rate, loturi: [] };
     g.amount += amount; g.pnl += pnl; g.units += units; g.rate = rate || g.rate;
-    const deschis = String(pick(p, 'openDateTime', 'openTimestamp', 'openDate') || '').slice(0, 10);
-    if (deschis) g.loturi.push({ data: deschis, usd: amount }); // pentru randamentul real: când a intrat fiecare sumă
+    if (data) g.loturi.push({ data, usd: amount });
   }
   const ids = Object.keys(byId);
-  const names = await etoroInstrumentNames(env, ids);
+  const names = await etoroInstrumentNames(env, [...new Set([...ids,...(toate||[]).map(t=>String(t.instr)).filter(x=>/^\d+$/.test(x))])]);
   if (toate) for (const t of toate) t.symbol = names[t.instr]?.symbol || `ETORO#${t.instr}`;
   return ids.map(id => {
     const g = byId[id], n = names[id] || {};
@@ -308,18 +315,21 @@ export async function t212Executii(env, stiute = new Set(), dela = null, maxPagi
       if (stiute.has('t' + f.id)) { if (!dela) { gata = true; break; } continue; }
       const vanzare = /SELL/i.test(o.side || '') || (+f.quantity < 0) || (+o.filledQuantity < 0) || (+o.quantity < 0);
       const taxe = (w.taxes || []).map(t => ({ n: String(t.name || ''), v: Math.abs(+(t.quantity ?? t.amount ?? 0)) }));
-      out.push({ id: 't' + f.id, data: f.filledAt.slice(0, 10), symbol: t212Symbol(o.ticker || o.instrument?.ticker || ''), tip: vanzare ? 'vanzare' : 'cumparare', din: o.initiatedFrom || it.initiatedFrom || null,
-        lei: Math.abs(+w.netValue || 0), taxe: taxe.reduce((a, t) => a + t.v, 0), taxeFX: taxe.filter(t => /CONVERSION|FX/i.test(t.n)).reduce((a, t) => a + t.v, 0) });
+      if (!Number.isFinite(Date.parse(f.filledAt)) || f.id==null) continue;
+      out.push({ id: 't' + f.id, data: ziBucuresti(new Date(f.filledAt)), symbol: t212Symbol(o.ticker || o.instrument?.ticker || ''), tip: vanzare ? 'vanzare' : 'cumparare', din: o.initiatedFrom || it.initiatedFrom || null,
+        lei: Math.abs(+w.netValue || 0), monedaCont: w.currency || null,
+        unitati: Number.isFinite(+f.quantity) && +f.quantity!==0 ? Math.abs(+f.quantity) : null,
+        taxe: taxe.reduce((a, t) => a + t.v, 0), taxeFX: taxe.filter(t => /CONVERSION|FX/i.test(t.n)).reduce((a, t) => a + t.v, 0) });
     }
     urm = gata ? null : j.nextPagePath || null;
   }
   return { executii: out, urm };
 }
 // Dividendele încasate la Trading 212 (cer permisiunea „History - Dividends”).
-export async function t212Dividende(env, stiute = new Set(), maxPagini = 3) {
+export async function t212Dividende(env, stiute = new Set(), dela = null, maxPagini = 3) {
   const base = env.T212_ENV === 'demo' ? 'https://demo.trading212.com' : 'https://live.trading212.com';
   const auth = 'Basic ' + btoa(`${env.T212_KEY}:${env.T212_SECRET}`);
-  let urm = '/api/v0/history/dividends?limit=50', out = [], pagini = 0;
+  let urm = dela || '/api/v0/history/dividends?limit=50', out = [], pagini = 0;
   while (urm && pagini < maxPagini) {
     await t212Rand('dividends', env);
     const j = await getJSON(base + urm, { Authorization: auth }); pagini++;
@@ -327,11 +337,12 @@ export async function t212Dividende(env, stiute = new Set(), maxPagini = 3) {
     for (const d of j.items || []) {
       const id = 'd' + (d.reference || `${d.ticker}${d.paidOn}`);
       if (stiute.has(id)) { gata = true; break; }
-      out.push({ id, data: String(d.paidOn || '').slice(0, 10), symbol: t212Symbol(d.ticker || ''), lei: +d.amount || 0 });
+      out.push({ id, data: String(d.paidOn || '').slice(0, 10), symbol: t212Symbol(d.ticker || ''), lei: d.amount!=null && Number.isFinite(+d.amount) ? +d.amount : null,
+        moneda:d.currency || null });
     }
     urm = gata ? null : j.nextPagePath || null;
   }
-  return out;
+  return {dividende:out, urm:urm || null};
 }
 // eToro: profitul net vine în dolari; îl convertim cu cursul BNR din ziua închiderii.
 export async function etoroRealizat(env, deLa, bnr) {

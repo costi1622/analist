@@ -313,8 +313,10 @@ async function ruleazaZi(env, KV, paza) {
   }
   if (!demo) {
     // ---- Inflația (Eurostat), o dată pe zi; dacă nu răspunde, rămâne ultima citită ----
+    const publica = J(await KV.get('inflatiePublica'), null, 'inflația publicată');
     let inf = J(await KV.get('inflatie'), null, 'inflația salvată');
-    if (!inf || Date.now() - (inf.t || 0) > 20 * 3600e3) {
+    if (Number.isFinite(publica?.an) && publica.luna>=(inf?.luna||'')) inf = publica;
+    else if (!inf || Date.now() - (inf.t || 0) > 20 * 3600e3) {
       try { inf = { ...(await inflatieEurostat()), t: Date.now() }; await KV.put('inflatie', JSON.stringify(inf)); }
       catch (e) { tacut('inflația de la Eurostat', e); }
     }
@@ -594,7 +596,7 @@ async function banii(env, KV, snap, positions, fx, azi, erori, market = {}) {
       return (r >= 0 ? bnr[zileBnr[r]]?.[m] : null) || fx[m] || null; };
     const poz = positions.filter(p=>p.symbol===canon(p.symbol)).map(p => { const s = canon(p.symbol), sp = snap.pozitii.find(x => x.symbol === s), se = market[s]?.serie || sp?.serie;
       return { cont: p.broker, sym: p.symbol, qty: p.qty, valueRON: p.valueRON, d: se?.d, c: se?.c, moneda: sp?.moneda || monedaOf(s), loturi: p.loturi }; }).filter(p => p.d?.length);
-    snap.evolutie = evolutieConturi(poz, executiiRON.map(x => ({ data: x.data, sym: x.symbol, tip: x.tip, lei: x.lei })), curs, vwIst?.d?.length ? vwIst : market.VWCE?.serie);
+    snap.evolutie = evolutieConturi(poz, executiiRON.map(x => ({ data: x.data, sym: x.symbol, tip: x.tip, lei: x.lei, unitati:x.unitati })), curs, vwIst?.d?.length ? vwIst : market.VWCE?.serie);
   } catch (e) { erori.push(`Evoluția conturilor: ${e.message}`); }
   flux.push({ data: azi, suma: valT });
   const r = completT ? xirr(flux) : null, prima = flux.filter(x => x.suma < 0).map(x => x.data).sort()[0] || null;

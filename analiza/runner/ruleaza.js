@@ -5,6 +5,7 @@
 //   date/stare.json          starea conexiunilor (fără sume), pentru ecranul de pornire
 //   date/raport-intrare.json ponderi și semnale (fără sume, cantități sau conturi), pentru raportul de dimineață
 //   date/cheie-publica.pem   cheia publică a telefonului (publică prin natura ei)
+//   date/inflatie.json       rata publică Eurostat pentru România, actualizată separat
 // Criptat, în plus: date/utilizator.enc = starea comună a dispozitivelor (jurnal, plan bifat, lecții, decizii), vezi stare.js.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -48,7 +49,7 @@ let cache = {};
 try { cache = JSON.parse(await dec('cache.enc') || '{}'); }
 catch { console.log('::error::Datele existente nu se pot decripta cu DATA_KEY actuală. A fost schimbată cheia?'); process.exit(1); }
 const store = {
-  async get(k) { return FIS[k] ? dec(FIS[k]) : (cache[k] ?? null); },
+  async get(k) { return k==='inflatiePublica' ? citeste('inflatie.json') : FIS[k] ? dec(FIS[k]) : (cache[k] ?? null); },
   async put(k, v) { if (FIS[k]) scrie(FIS[k], await cripteaza(cheie, v)); else cache[k] = v; },
 };
 

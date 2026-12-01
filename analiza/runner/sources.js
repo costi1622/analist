@@ -363,7 +363,7 @@ export async function etoroRealizat(env, deLa, bnr) {
 
 // ---------- Inflația (v0.44) ----------
 // Rata anuală a inflației pentru România, de la Eurostat (IAPC, indicele armonizat; INS nu are o interfață HTTPS stabilă).
-// Din februarie 2026 Eurostat publică seriile noi (ECOICOP 2) în prc_hicp_minr; prc_hicp_manr rămâne ca rezervă.
+// Seria ECOICOP 2: prc_hicp_minr, coicop18=TOTAL și rata pe 12 luni (RCH_A).
 // Răspunsul e JSON-stat: se alege seria totală (TOTAL/CP00), rata anuală (RCH_A), lunară, pentru RO; ultima lună cu valoare.
 export function inflatieDinJsonStat(j) {
   const ids = j?.id, size = j?.size, dims = j?.dimension, val = j?.value;
@@ -372,29 +372,28 @@ export function inflatieDinJsonStat(j) {
   const coduri = ids.map(id => { const idx = dims[id]?.category?.index || {}; return Array.isArray(idx) ? Object.fromEntries(idx.map((k, i) => [k, i])) : idx; });
   const ok = ids.map((id, k) => {
     if (id === 'time') return null;
-    const c = Object.keys(coduri[k]); if (c.length === 1) return coduri[k][c[0]];
     const p = pref[id] || (/coicop/i.test(id) ? total : null), gasit = p && p.find(x => x in coduri[k]);
-    return gasit ? coduri[k][gasit] : undefined;
+    if (p) return gasit ? coduri[k][gasit] : undefined;
+    const c = Object.keys(coduri[k]); return c.length===1 ? coduri[k][c[0]] : undefined;
   });
   if (ok.some(x => x === undefined)) return null;
   const ti = ids.indexOf('time'); if (ti < 0) return null;
-  const luni = Object.entries(coduri[ti]).sort((a, b) => b[1] - a[1]);
+  const luni = Object.entries(coduri[ti]).map(([luna,poz])=>[luna.match(/^(\d{4})-?M?(0[1-9]|1[0-2])$/)?.slice(1).join('-'),poz])
+    .filter(([luna])=>luna).sort(([a],[b])=>b.localeCompare(a));
   for (const [luna, li] of luni) {
     let poz = 0; for (let k = 0; k < ids.length; k++) poz = poz * size[k] + (k === ti ? li : ok[k]);
     const x = Array.isArray(val) ? val[poz] : val[String(poz)];
-    if (typeof x === 'number' && isFinite(x)) { const m = /^(\d{4})-?M?(\d{2})$/.exec(luna); if (m) return { an: x, luna: `${m[1]}-${m[2]}` }; }
+    if (Number.isFinite(x) && x>-100) return {an:x,luna};
   }
   return null;
 }
 export async function inflatieEurostat() {
   const B = 'https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/';
-  let best = null, ult = 'fără răspuns';
-  for (const q of ['prc_hicp_minr?format=JSON&lang=EN&geo=RO&unit=RCH_A&lastTimePeriod=3', 'prc_hicp_minr?format=JSON&lang=EN&geo=RO&lastTimePeriod=3',
-    'prc_hicp_manr?format=JSON&lang=EN&geo=RO&unit=RCH_A&coicop=CP00&lastTimePeriod=3']) {
-    try { const r = await fetch(B + q); if (!r.ok) { ult = `HTTP ${r.status}`; continue; }
-      const x = inflatieDinJsonStat(await r.json()); if (x && (!best || x.luna > best.luna)) best = x; if (best && q.startsWith('prc_hicp_minr')) break; }
-    catch (e) { ult = e.message; }
-  }
-  if (!best) throw new Error(`Eurostat → ${ult}`);
-  return { ...best, sursa: 'Eurostat (IAPC)' };
+  const q = 'prc_hicp_minr?format=JSON&lang=EN&freq=M&geo=RO&unit=RCH_A&coicop18=TOTAL&lastTimePeriod=6';
+  const r = await fetch(B+q,{signal:AbortSignal.timeout(12000),redirect:'error'});
+  if (!r.ok) throw new Error(`Eurostat → HTTP ${r.status}`);
+  const j = await r.json();
+  const x = ['freq','geo','unit','coicop18','time'].every(k=>j?.id?.includes(k)) ? inflatieDinJsonStat(j) : null;
+  if (!x || x.luna>=ziBucuresti().slice(0,7)) throw new Error('Eurostat → lipsește o rată anuală publicată pentru România');
+  return {...x,sursa:'Eurostat (IAPC)'};
 }

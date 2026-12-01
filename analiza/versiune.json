@@ -1,18 +1,19 @@
 {
- "versiune": "0.48.2",
+ "versiune": "0.48.3",
  "fisiere": {
-  "runner/analiza.js": "742a25c732d9e07e298c2b0625aced3f037ae0edb441fb55ddc6a94f9b13bde4",
+  "runner/analiza.js": "86068049a55aba7dc042aca6da207a230661d754a1cfcc5bf6ad763c229c3644",
   "runner/anunta.js": "10f48bba7dbda5b1c0db0fccbba54f377227708c7ab29be1ff73baa7b1ce0f26",
-  "runner/config.js": "3ff3688f27d34c4828c6300bb84dcd67a5613a1f2f43def9f43bcbfad71153c7",
+  "runner/config.js": "8dc2704d6c5aa2d7999becc8155447f9d0d510968afee7f390d921b0d7a68c3d",
   "runner/cripteaza-raport.js": "e35b232a888c02ed6815d7d8eb58e5bfd463325e366d58d2cb07d562158d8ff7",
   "runner/demo.js": "67ee40706017c44b121d22fe3f2055108110099632807988c6cc89fdedb3c3b9",
-  "runner/engine.js": "b32955db394a1e93788526723c8e50f1e2799f21cf2648048f41496faec39648",
+  "runner/engine.js": "7a19ae51c9b3ade0a6817235cc01d043644bbac627d9c0d848b6fd3209610ca8",
   "runner/fcm.js": "90f5017d2e25a12c37cfb65642ee1d33241df9293d7f974d2a2ae7b034d0437f",
+  "runner/inflatie.js": "105d6c702d9e2fb7209de40178ebdfd48d6a88590403c81515ec69f3a9d19690",
   "runner/notificari.js": "b4539acd48757c4d599b591a08b8c7b2609bde5513288cd75491e17cdb1f5f6f",
   "runner/paza.js": "0d177d9b05b7db4ed84b4fc8879710e4946e2a8d01adafd4e1c7385df3ce68ed",
-  "runner/ruleaza.js": "b5a857afb28058fa8af2b4b69e5d902b8f2f940989d23f43b7594cb92ab417b5",
+  "runner/ruleaza.js": "861918334feffacf879996acbcb1c1c7f77c14d31d7e33d659b019e1284479ba",
   "runner/seif.js": "bc263f6964949d200bad204c5f1ce6e48350850af2dbda5115cf06210c851a84",
-  "runner/sources.js": "562aaa93c80d213219a563d8d396e04fefa6478c18d8206da4ccfcebcd8bfbf0",
+  "runner/sources.js": "b1ff2813c89316260e2dc85ada447acc58ae2266e1bd21c9f39e438397ae3990",
   "runner/stare.js": "f7bf48bef2e85c988bff2c2886c2130d338c0d4c37d06ffd04d5672a081a51b2",
   "runner/tacute.js": "58a726cb8de44d533555fb3503cc47c693cf91bff68660a36d45497d044c5a8e",
   "runner/webpush.js": "c13c4ad1259e33e9f673f7e2176a8284d015bc546439d993baa3e354400b8b88",
@@ -21,6 +22,7 @@
  "workflows": {
   "actualizeaza.yml": "0ef946d42320a2a08fc6fa23a3d1ef663806811208609bb1ce735fd1e0d13b82",
   "analiza.yml": "c122f5d25f198d3748a6d7cf674fba2e16c927562ac393c91f53e310b66491a0",
+  "inflatie.yml": "076b9df9040ebdc44c553a485dc680eb0bf2c3c79815d04f2509e2514d0ef6a5",
   "raport.yml": "2aef751314beb925da4b5d588df290f74542552a3caf73480678512da4fe1489",
   "reia.yml": "eb77475f6ae7a42cb06355824c9c8df4fbb07df0d1926ee11004e3253e5e855d"
  }

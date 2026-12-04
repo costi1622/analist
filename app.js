@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.67.4';
+const APP_VER = '0.67.6';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -511,8 +511,9 @@ let M = null, ED = null; // ED = profilul în curs de editare (previzualizare, n
 const motor = () => M ? Promise.resolve(M) : import('./motor/engine.js').then(m => (M = m));
 const anAzi = () => new Date().getFullYear();
 function profilUser(){
-  if (V?.profil) return V.profil;
-  const p = SNAP?.profil; return { anTinta: p?.anTinta || anAzi() + (p?.orizontAni || 10), suma: p?.contributieTipica || 350, tintaETF: p?.tintaETFProprie ? p.tintaETF : null, alese: p?.alese || [], impartire: p?.impartire || 'echilibrat', decizii: {} };
+  const p = SNAP?.profil, tinteProprii = p?.tinteProprii;
+  if (V?.profil) return { ...V.profil, tinteProprii: V.profil.tinteProprii ?? tinteProprii };
+  return { anTinta: p?.anTinta || anAzi() + (p?.orizontAni || 10), suma: p?.contributieTipica || 350, tintaETF: p?.tintaETFProprie ? p.tintaETF : null, alese: p?.alese || [], impartire: p?.impartire || 'echilibrat', decizii: {}, tinteProprii };
 }
 // Recalculează țintele, semnalele, planul și avertizările după profil (orizont + sumă), direct pe telefon.
 function aplicaProfil(u){
@@ -547,12 +548,12 @@ function aplicaProfil(u){
 async function salveazaProfil(){
   if (!ED || !V) return; PROF_DESCHIS = false; if (doarCitire()) { ED = null; render(); return; }
   const v = V.profil || {};
-  V.profil = { anTinta: ED.anTinta, suma: ED.suma, tintaETF: ED.tintaETF ?? null, alese: ED.alese || v.alese || [], impartire: ED.impartire || v.impartire || 'echilibrat', decizii: ED.decizii || v.decizii || {}, alerte: alerte(), sincronizat: false }; syncDetecteaza(); ED = null; await salveazaSeif();
+  V.profil = { anTinta: ED.anTinta, suma: ED.suma, tintaETF: ED.tintaETF ?? null, alese: ED.alese || v.alese || [], impartire: ED.impartire || v.impartire || 'echilibrat', decizii: ED.decizii || v.decizii || {}, tinteProprii: ED.tinteProprii ?? v.tinteProprii, alerte: alerte(), sincronizat: false }; syncDetecteaza(); ED = null; await salveazaSeif();
   aplicaProfil(); vib(); render(); await sincronizeazaProfil();
 }
 // Profilul ajunge în GitHub criptat cu cheia de date, printr-o rulare a analizei (nu e nevoie de alte permisiuni).
 const profilDeTrimis = p => ({ anTinta: p.anTinta, suma: p.suma, tintaETF: p.tintaETF ?? null,
-  alese: p.alese || [], impartire: p.impartire || 'echilibrat', alerte: p.alerte || [] });
+  alese: p.alese || [], impartire: p.impartire || 'echilibrat', alerte: p.alerte || [], tinteProprii: p.tinteProprii });
 let PROFIL_TRIMIS = null;
 async function sincronizeazaProfil(mod='zi'){
   if (!V?.profil || !DK || ePCcitire()) return;
@@ -575,9 +576,10 @@ async function sincronizeazaProfil(mod='zi'){
       const lista = r?.text ? await decDate(r.text).then(J_).catch(() => null) : null;
       const confirmare = Array.isArray(lista) && lista.find(x => x.id === id);
       if (!confirmare || !curent()) continue;
-      V.profil.sincronizat = confirmare.ok === true;
+      const motorVechi = confirmare.ok === true && V.profil.tinteProprii !== undefined && confirmare.tinteProprii !== true;
+      V.profil.sincronizat = confirmare.ok === true && !motorVechi;
       await salveazaSeif();
-      toast(confirmare.ok ? 'Profil sincronizat.' : 'GitHub a respins profilul. Verifică valorile și retrimite.');
+      toast(motorVechi ? 'Ținte salvate local. Actualizează analiza din Acasă pentru sincronizare.' : confirmare.ok ? 'Profil sincronizat.' : 'GitHub a respins profilul. Verifică valorile și retrimite.');
       return;
     }
     if (curent()) toast('Profilul este salvat local. GitHub încă nu a confirmat sincronizarea.');
@@ -1215,7 +1217,8 @@ const FISIERE_ANALIZA = { '0.30.0': ['runner/engine.js', 'runner/analiza.js', 'r
   '0.45.0': ['runner/analiza.js', 'runner/engine.js', 'runner/sources.js', 'runner/config.js'],
   '0.45.1': ['runner/engine.js', 'runner/config.js'],
   '0.46.1': ['runner/engine.js', 'runner/config.js'],
-  '0.47.0': ['runner/engine.js', 'runner/ruleaza.js', 'runner/config.js'] };
+  '0.47.0': ['runner/engine.js', 'runner/ruleaza.js', 'runner/config.js'],
+  '0.48.5': ['runner/engine.js', 'runner/ruleaza.js', 'runner/stare.js', 'runner/config.js'] };
 const LUNI_RO = ['ianuarie','februarie','martie','aprilie','mai','iunie','iulie','august','septembrie','octombrie','noiembrie','decembrie'];
 const LUNI_SC = ['ian','feb','mar','apr','mai','iun','iul','aug','sep','oct','noi','dec'];
 const ziLunga = iso => new Date(iso+'T12:00:00').toLocaleDateString('ro-RO',{day:'numeric',month:'long',year:'numeric'});
@@ -2504,9 +2507,9 @@ function inelLuna(mic){
   // v0.54: prima dată când vezi luna închisă, planeta face o tură pe orbită și telefonul vibrează scurt
   const luna = LUNA(), prima = facut && S.orbitaLuna !== luna && SNAP?.generat;
   if (prima) { S.orbitaLuna = luna; save(); setTimeout(()=>{ try { navigator.vibrate?.([12,60,24]); } catch(e){} }, 900); }
-  const txt = `<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:var(--t2)">${facut?'Ai investit luna asta':'De investit luna asta'}</div>
-      <div class="sub num">${progres.complet?`Confirmat din cont: ${lei(progres.confirmat,0)}`:facut?'Bifat manual':inv>0?`Investit în cont: ${lei(inv,0)}`:`Planul lunii: ${lei(tinta,0)}`}${n>1?` · <b class="ink2">${n} ${de(n)}luni la rând</b>`:''}</div></div>`;
-  return mic ? `<div class="hfoot ${facut?'inchisa':''} ${prima?'prima':''}" data-c="${A('go','plan')}">${ring}${txt}<span class="ch">${ic('chev')}</span></div>` : `<div class="card inel ${prima||STAMPILA?'prima':''}" style="display:flex;align-items:center;gap:16px;padding:12px 16px">${ring}${txt}</div>`;
+  const txt = `<span class="hfoot-text"><b>${facut?'Ai investit luna asta':'De investit luna asta'}</b>
+      <span class="sub num">${progres.complet?`Confirmat din cont: ${lei(progres.confirmat,0)}`:facut?'Bifat manual':inv>0?`Investit în cont: ${lei(inv,0)}`:`Planul lunii: ${lei(tinta,0)}`}${n>1?` · <b class="ink2">${n} ${de(n)}luni la rând</b>`:''}</span></span>`;
+  return mic ? `<button type="button" class="hfoot ${facut?'inchisa':''} ${prima?'prima':''}" data-c="${A('go','plan')}">${ring}${txt}<span class="ch">${ic('chev')}</span></button>` : `<div class="card inel ${prima||STAMPILA?'prima':''}" style="display:flex;align-items:center;gap:16px;padding:12px 16px">${ring}${txt}</div>`;
 }
 const TODO_IC = {'--opor':'stea','--verifica':'alerta','--pos':'scut','--acc':'portofel','--asteapta':'calendar'};
 function vAzi(){
@@ -2525,7 +2528,12 @@ function vAzi(){
   if (RULEAZA && PROGRES_LENT === true) h += bandaIlustrata('ruleaza', 'Durează mai mult ca de obicei', 'GitHub e aglomerat acum. Poți închide aplicația: primești notificare când analiza e gata.', 'rulc');
   else if (OFFLINE) h += bandaIlustrata('offline', 'Fără internet', `Vezi datele din ${esc(cand(SNAP.generat))}. Se actualizează singur când revine conexiunea.`);
   // 1) Portofoliul: totalul, ziua, câștigul, luna
-  h += `<div class="cel-home"><div class="card hcard erou ${t}"><h1 class="cel-title">Portofoliul tău</h1>${galaxieMica()}
+  const evolutie = graficCont(C, ist);
+  h += `<div class="cel-home"><div class="card hcard erou ${t}">
+    <div class="home-horizon">
+    <div class="home-sky" aria-hidden="true">${galaxieMica()}</div>
+    <div class="home-value">
+    <h1 class="cel-title">Portofoliul tău</h1>
     <div class="row cel-accounts"><div class="seg mini" role="group" aria-label="Conturi de brokeraj" data-noswipe>${CONTURI.map(([k,tt])=>`<button class="${C===k?'on':''}" aria-pressed="${C===k}" data-c="${A('setCont',k)}">${tt}</button>`).join('')}</div>
       <button class="eye" aria-label="${S.privat?'Arată sumele':'Ascunde sumele'}" data-c="${A('comutaPrivat')}">${ic('ochi')}${S.privat?'Arată':'Ascunde'}</button></div>
     <div class="lbl cel-total-label">Valoarea pozițiilor analizate</div>
@@ -2533,22 +2541,21 @@ function vAzi(){
     ${VC.usd?`<div class="sub num" style="margin-top:8px">În dolari, ca în aplicația eToro: <b class="ink2">$${S.privat?'•••':nf(VC.usd.v)}</b> · <span class="${cls(VC.usd.v-VC.usd.c)}">${S.privat?'•••':(VC.usd.v-VC.usd.c>=0?'+':'−')+'$'+nf(Math.abs(VC.usd.v-VC.usd.c))}</span></div>`:''}
     ${C==='eToro'?costEtoroHTML():''}
     ${C!=='toate'?`<div class="sub" style="margin-top:8px">${VC.poz.length} ${VC.poz.length===1?'poziție':'poziții'}${SNAP.totalRON>0?` · ${nf(VC.total/SNAP.totalRON*100,1)}% din portofoliu`:''}. Semnalele și planul țin cont de ambele conturi.</div>`:''}
-    ${graficCont(C, ist)}
+    </div></div>
     <div class="kpi3 num">
-      <div><span>${zi.data===ziBucuresti()?'Azi · estimat':zi.data?'Sesiunea '+ziRo(zi.data,false)+' · estimat':'Mișcare zilnică'}</span>${mv(zi.pct,1,0.15)}<small>${zi.lei==null?'Date insuficiente':sgL(zi.lei)+' lei'}${zi.acoperite>0 && zi.acoperite<zi.total?` · ${zi.acoperite}/${zi.total} la brokeri`:''}</small></div>
-      <div data-c="${A('termen','castigAcum')}"><span>Câștig pe poziții${costEstimat?' · estimat':''}</span>${mv(pc,1,0.5)}<small>${pnl==null?'Cost indisponibil':sgL(pnl)+' lei'}</small></div>
-      <div data-c="${A('deschideSect','randament')}"><span>${esc(titluRandament(rand))}</span>
-      <b class="${cls(rand.v)}">${Number.isFinite(rand.v)?sg(rand.v,1)+'%':'–'}</b><small>${esc(rand.motiv)}</small></div>
+      <div class="home-kpi"><span>${zi.data===ziBucuresti()?'Azi · estimat':zi.data?'Sesiunea '+ziRo(zi.data,false)+' · estimat':'Mișcare zilnică'}</span>${mv(zi.pct,1,0.15)}<small>${zi.lei==null?'Date insuficiente':sgL(zi.lei)+' lei'}${zi.acoperite>0 && zi.acoperite<zi.total?` · ${zi.acoperite}/${zi.total} la brokeri`:''}</small></div>
+      <button type="button" class="home-kpi" data-c="${A('termen','castigAcum')}"><span>Câștig pe poziții${costEstimat?' · estimat':''}</span>${mv(pc,1,0.5)}<small>${pnl==null?'Cost indisponibil':sgL(pnl)+' lei'}</small></button>
+      <button type="button" class="home-kpi" data-c="${A('deschideSect','randament')}"><span>${esc(titluRandament(rand))}</span>
+      <b class="${cls(rand.v)}">${Number.isFinite(rand.v)?sg(rand.v,1)+'%':'–'}</b><small>${esc(rand.motiv)}</small></button>
     </div>
-    ${C!=='eToro'?inelLuna(true):''}
+    ${evolutie?`<div class="home-market"><h2>Evoluția portofoliului</h2>${evolutie}</div>`:''}
     ${surseLinie()}</div>`;
   // 2) Ce ai de făcut
-  h += `<div class="card todo" style="--k:var(${c.k})"><div style="display:flex;gap:16px;align-items:flex-start"><span class="tic">${ic(TODO_IC[c.k]||'bec')}</span><div style="flex:1;min-width:0"><div class="tag">${esc(c.tag)}</div><h2>Prioritatea zilei</h2><h3>${esc(c.titlu)}</h3>${c.text?`<p>${link(c.text)}</p>`:''}</div></div>
+  h += `<aside class="home-aside"><div class="card todo" style="--k:var(${c.k})"><div class="home-signal"><span class="tic">${ic(TODO_IC[c.k]||'bec')}</span><div><h2>Prioritatea zilei</h2><div class="tag">${esc(c.tag)}</div></div></div>
+    <h3>${esc(c.titlu)}</h3>${c.text?`<p>${link(c.text)}</p>`:''}
     ${c.acts.length?`<div class="acts">${c.acts.map((a,i)=>`<button class="btn sm ${i?'ghost':''}" data-c="${esc(JSON.stringify(a[1]))}">${esc(a[0])}</button>`).join('')}</div>`:''}
-    ${c.extra?`<div class="sub" style="margin-top:8px">și încă ${c.extra} ${c.extra===1?'semnal':'semnale'} mai jos</div>`:''}</div></div>`;
-  if (SNAP.paza?.global) h += `<div class="al err"><b>Date de verificat.</b> ${esc(SNAP.paza.motiv)} Semnalele de azi au fost oprite.</div>`;
-  if (zi.acoperite) h += `<div class="sub">Mișcarea în lei estimează variația unităților deschise, față de închiderea de referință. Fluxurile de bani, tranzacțiile închise și dividendele sunt separate.</div>`;
-  if (SNAP.cashNeinvestit?.lei >= 20 && C!=='eToro') h += `<div class="al">Bani neinvestiți în ${esc(SNAP.cashNeinvestit.broker)}: ${S.privat?'•••':nf(SNAP.cashNeinvestit.lei)} lei. Îi poți folosi la cumpărarea din planul lunii.</div>`;
+    ${c.extra?`<div class="sub" style="margin-top:8px">și încă ${c.extra} ${c.extra===1?'semnal':'semnale'} mai jos</div>`:''}</div>
+    ${C!=='eToro'?inelLuna(true):''}`;
   // 5) Raportul de dimineață
   if (RAP || RAP_STARE) {
     const linii = (RAP || '').split('\n'), i = linii.findIndex(l=>/^##\s+Pe scurt/i.test(l)), puncte = [];
@@ -2558,13 +2565,17 @@ function vAzi(){
     const zr = etichetaDataRaport(RAP), dinPunct = /^raport(ul)?\b/i.test(titlu) && puncte.length > 1, cap = dinPunct ? md(puncte[0]).replace(/<[^>]+>/g,'') : titlu.replace(/^raportul de dimineață[,:\s–-]*/i,'') || titlu;
     if (dinPunct) puncte.shift();
     const ICP = ['puls','stea','calendar'];
-    h += `<div class="sec"><h2>Raportul de dimineață</h2></div><div class="card rapc2 cel-brief">
-      ${zr?`<span class="rchip">${ic('raport')}${esc(zr)}</span>`:''}
+    h += `<article class="card rapc2 cel-brief"><div class="home-edition"><h2>Raportul de dimineață</h2>
+      ${zr?`<span class="rchip">${ic('raport')}${esc(zr)}</span>`:''}</div>
       <h3 class="rtit">${esc(RAP ? cap : RAP_STARE)}</h3>
       ${RAP && RAP_STARE ? `<div class="sub">${esc(RAP_STARE)} Se afișează ultima ediție salvată.</div>` : ''}
       ${puncte.length?`<div class="rpst">${puncte.slice(0,3).map((x,k)=>`<button class="rpas" style="--k:var(${['--acc2','--pos','--warn'][k]})" data-c="${A('comutaPastila','$el')}" aria-expanded="false"><span class="tic">${ic(ICP[k])}</span><span class="tx">${md(x).replace(/^<p>|<\/p>$/g,'')}</span></button>`).join('')}</div>`:''}
-      <button class="btn" style="margin-top:12px" data-c="${A('raport')}">${RAP?'Citește tot raportul':'Verifică raportul'}</button></div>`;
+      <button class="btn" style="margin-top:12px" data-c="${A('raport')}">${RAP?'Citește tot raportul':'Verifică raportul'}</button></article>`;
   }
+  h += '</aside></div>';
+  if (SNAP.paza?.global) h += `<div class="al err"><b>Date de verificat.</b> ${esc(SNAP.paza.motiv)} Semnalele de azi au fost oprite.</div>`;
+  if (zi.acoperite) h += `<div class="sub">Mișcarea în lei estimează variația unităților deschise, față de închiderea de referință. Fluxurile de bani, tranzacțiile închise și dividendele sunt separate.</div>`;
+  if (SNAP.cashNeinvestit?.lei >= 20 && C!=='eToro') h += `<div class="al">Bani neinvestiți în ${esc(SNAP.cashNeinvestit.broker)}: ${S.privat?'•••':nf(SNAP.cashNeinvestit.lei)} lei. Îi poți folosi la cumpărarea din planul lunii.</div>`;
   // 3) Pozițiile: listă sau harta zilei
   const viz = S.vizAzi==='harta' && !incepator() ? 'harta' : 'lista';
   const sus = VC.poz.filter(p=>tr(MISC(p))==='up').length, jos = VC.poz.filter(p=>tr(MISC(p))==='down').length;
@@ -2801,7 +2812,8 @@ function vPlan(){
   h += proiectieHTML(pr);
   // ETF-ul de bază
   // Alocarea: acum (inelul interior) și ținta (inelul exterior); reacționează pe loc la glisoare
-  h += `<div class="sec"><h2>Alocarea ta ${q('alocare')}</h2><span class="sub">acum → ținta</span></div>${alocareHTML(pr, s)}`;
+  const poateEditaTinte = M && !ED && !ePCcitire() && [...SNAP.pozitii, ...(SNAP.virtuale||[])].some(p=>!p.etf);
+  h += `<div class="sec"><h2>Alocarea ta ${q('alocare')}</h2>${poateEditaTinte ? `<button id="tinte-deschide" class="btn ghost sm" data-c="${A('tinteFoaie')}">Editează țintele</button>` : '<span class="sub">acum → ținta</span>'}</div>${alocareHTML(pr, s)}`;
   h += `<div class="sec"><h2>De ce ${pr.tintaETF} / ${100-pr.tintaETF}</h2></div><div class="card" style="font-size:var(--t2);color:var(--ink2);line-height:1.6">
     <p style="margin-top:0">Ai ${pr.orizontAni} ${de(pr.orizontAni)}${pr.orizontAni===1?'an':'ani'} în față și depui ${s} ${de(s)}lei pe lună. Partea principală stă într-un ETF global: <b class="ink2">VWCE</b> are mii de companii din toată lumea, iar riscul unei singure companii aproape dispare.</p>
     <p>Restul de ${100-pr.tintaETF}% rămâne pentru acțiunile alese de tine. Aici poți câștiga mai mult decât piața, dar și pierde mai mult. De aceea nicio acțiune nu trece de ${pr.maxActiune}% și nicio <button class="term" data-c="${A('termen','tema')}">sector</button> de ${pr.maxTema}%.</p>
@@ -2852,15 +2864,27 @@ function misiuneLuna(plan, s, dateComplete = true){
   const luna = LUNI_RO[+LUNA().slice(5)-1];
   return `<div class="card pmis ${facut?'gata':''} ${STAMPILA?'acum':''}" aria-labelledby="planul-lunii">
     <div class="pm-antet"><div><div class="lbl cel-period">${luna}</div><h1 class="cel-title" id="planul-lunii">Planul lunii</h1><p>Buget și alocări</p></div><button class="btn ghost" data-c="${A('profDeschide')}">Schimbă bugetul</button></div>
+    <div class="pm-compozitie">
     <div class="pmg"><svg viewBox="0 0 180 180" aria-hidden="true"><circle cx="90" cy="90" r="82" fill="none" class="pmo"/><circle cx="90" cy="90" r="${R}" fill="none" class="pmb" stroke-width="13"/><g transform="rotate(-90 90 90)">${seg}</g><g class="pmpl"><circle cx="90" cy="8" r="4.5"/></g></svg>
-      <div class="pmc"><b class="num">${S.privat?'•••':nf(alocat,0)}</b><small>lei propuși</small></div></div>
+      <div class="pmc" aria-live="polite"><div data-plan-total><b class="num">${S.privat?'•••':nf(alocat,0)}</b><small>lei propuși</small></div><div data-plan-selectie hidden><b class="num"></b><small></small></div></div></div>
     <div class="pmt"><h2 class="pmtit">Alocarea propusă</h2>
       <dl class="pm-buget num">${[['Buget',s],['Rămas',ramasSuma],['Propus',alocat],['Nealocat',Math.max(0,ramasSuma-alocat)]].map(([et,suma])=>`<div><dt>${et}</dt><dd>${lei(suma)}</dd></div>`).join('')}</dl>
       ${inv>0?`<div class="pm-actual"><span>${ic('scut')} Investit luna asta${estimat?' · estimat':''}</span><strong class="num">${lei(inv)}</strong></div>`:estimat?'<div class="sub">Cumpărările lunii nu sunt încă confirmate de toate sursele.</div>':''}
       <div class="pmtit">${!dateComplete?'Alocare suspendată':conf?'Buget folosit':facut?'Bifat manual':n?`${n} ${n===1?'cumpărare':'cumpărări'}`:'Nicio propunere pentru bugetul rămas'}${serieLuni()>1?` <span class="pmser">${serieLuni()} luni la rând</span>`:''}</div>
       ${n?`<ol class="pmpas">${pas(p1, !p1, `Verifici disponibilul pentru ${lei(alocat)}`, 'în contul indicat pe bon')}${pas(p2, p1&&!p2, n===1?'Cumperi poziția':`Cumperi cele ${n} poziții`, 'verifică prețul și costurile la broker')}${pas(p3, p2&&!p3, 'Confirmare din cont', p3?'bugetul a fost folosit':inv>0?`${lei(inv)} înregistrați luna asta`:'în așteptarea cumpărărilor')}</ol>`:''}</div>
-    ${n?`<div class="pmleg num"><h3>Distribuția bugetului</h3>${plan.map(l=>`<div class="pml"><i style="background:${culoareInel(l)}"></i><b>${esc(l.symbol)}</b><span class="pmbar"><u style="width:${(l.suma/tot*100).toFixed(1)}%;background:${culoareInel(l)}"></u></span><em>${Math.round(l.suma/tot*100)}%</em><strong>${nf(l.suma,0)} lei</strong></div>`).join('')}</div>`:''}
-    ${facut&&!conf?`<div class="${STAMPILA?'inchide':''}">${inelLuna(false)}</div>`:''}</div>`;
+    ${n?`<div class="pmleg num"><h3>Distribuția bugetului</h3>${plan.map(l=>`<button type="button" class="pml" data-orbita="${esc(l.symbol)}" data-suma="${esc(lei(l.suma,0))}" aria-pressed="false" data-c="${A('selecteazaOrbitaPlan','$el')}"><i style="background:${culoareInel(l)}"></i><b>${esc(l.symbol)}</b><span class="pmbar"><u style="width:${(l.suma/tot*100).toFixed(1)}%;background:${culoareInel(l)}"></u></span><em>${Math.round(l.suma/tot*100)}%</em><strong>${lei(l.suma,0)}</strong></button>`).join('')}</div>`:''}
+    </div>
+    ${facut&&!conf?`<div class="pm-confirmare ${STAMPILA?'inchide':''}">${inelLuna(false)}</div>`:''}</div>`;
+}
+function selecteazaOrbitaPlan(el){
+  const card = el.closest('.pmis'), selectata = el.getAttribute('aria-pressed') === 'true' ? '' : el.dataset.orbita;
+  for (const rand of card.querySelectorAll('button[data-orbita]')) rand.setAttribute('aria-pressed',String(rand.dataset.orbita===selectata));
+  for (const arc of card.querySelectorAll('.pms')) arc.classList.toggle('in-umbra',!!selectata && arc.dataset.orbita!==selectata);
+  const centru = card.querySelector('[data-plan-selectie]');
+  centru.querySelector('b').textContent = selectata;
+  centru.querySelector('small').textContent = selectata ? el.dataset.suma : '';
+  centru.hidden = !selectata;
+  card.querySelector('[data-plan-total]').hidden = !!selectata;
 }
 // ===== Stil comun: antetul foilor, intrarea eșalonată =====
 const capFoaie = (icon, titlu, sub, col='--acc') => `<div class="grab"></div><div class="cap"><span class="tic" style="--k:var(${col})">${ic(icon)}</span><div style="min-width:0"><h3>${esc(titlu)}</h3>${sub?`<div class="sub">${esc(sub)}</div>`:''}</div></div>`;
@@ -3234,7 +3258,101 @@ async function decideETF(k, r){
   toast(r==='da' ? `${k} intră în planul lunar.` : r==='nu' ? `Bine. Nu-ți mai propun ${k}.` : 'Decizia a fost anulată.');
   if (schimbat) await sincronizeazaProfil();
 }
-// ===== Alocarea: două inele (acum și ținta), pe ETF și sectoare =====
+// ===== Țintele individuale și alocarea portofoliului =====
+function tinteFoaie(){
+  if (!M || !V || ED || doarCitire()) return;
+  const pr = P(), act = [...SNAP.pozitii, ...(SNAP.virtuale||[])].filter(p=>!p.etf).sort((a,b)=>a.symbol.localeCompare(b.symbol));
+  if (!act.length) return;
+  openSheet(`<h2>Ținte proprii</h2>
+    <p class="sub">Din portofoliu, ${pr.tintaETF}% merg la ținta ETF și ${100-pr.tintaETF}% la acțiuni. Maxim ${pr.maxActiune}% pe acțiune.</p>
+    <form class="tinte-editor" aria-label="Ținte proprii" data-tinte-editor data-sub="${A('salveazaTinte','$ev','$el')}">
+      <div class="tinte-prev" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="tinte-leg sub"><span>ETF <b data-tinte-etf></b></span><span>Proprii <b data-tinte-manual></b></span><span>Automate <b data-tinte-auto></b></span><span data-tinte-libere hidden>Libere <b></b></span></div>
+      <p class="sub">Lasă câmpul gol pentru calcul automat. La 0%, Planul exclude acțiunea de la cumpărări.</p>
+      ${act.map(p=>`<div class="tinte-rand">
+        <div><b>${esc(p.symbol)}</b><small class="sub">Acum ${nf(p.pondere||0,1)}% · <span data-tinta-efectiva></span></small></div>
+        <label><input type="text" inputmode="decimal" autocomplete="off" placeholder="Auto" value="${Object.hasOwn(pr.tinteProprii||{},p.symbol)?esc(String(pr.tinteProprii[p.symbol]).replace('.',',')):''}" aria-label="Ținta pentru ${esc(p.symbol)}, în procente" data-tinta="${esc(p.symbol)}" data-in="${A('tinteLive','$el')}"><span aria-hidden="true">%</span></label>
+        <button type="button" class="link" data-c="${A('tintaAuto','$el')}" aria-label="Revino la automat pentru ${esc(p.symbol)}">Automat</button>
+      </div>`).join('')}
+      <div class="tinte-final">
+        <p class="sub tinte-eroare" role="status" data-tinte-eroare hidden></p>
+        <div class="tinte-actiuni"><button class="btn ghost" type="button" data-c="${A('closeSheet')}">Renunță</button><button class="btn" type="submit">Salvează țintele</button></div>
+      </div>
+    </form>`, {plin:true});
+  const f = document.querySelector('.sheet.on [data-tinte-editor]');
+  if (f) actualizeazaTinte(f);
+}
+function actualizeazaTinte(f){
+  const pr = P(), list = [...SNAP.pozitii, ...(SNAP.virtuale||[])], act = list.filter(p=>!p.etf);
+  const proprii = M.curataTinteProprii(profilUser().tinteProprii);
+  let campGresit = false;
+  const campuri = [...f.querySelectorAll('[data-tinta]')];
+  for (const input of campuri) {
+    const text = input.value.trim(), k = input.dataset.tinta, pct = Number(text.replace(',','.'));
+    const formatBun = /^\d{1,3}(?:[.,]\d)?$/.test(text) && pct <= 100;
+    const incorect = !!text && (!formatBun || (pct > pr.maxActiune && pct !== proprii[k]));
+    input.setAttribute('aria-invalid', String(incorect));
+    if (incorect) campGresit = true;
+    if (formatBun) proprii[k] = pct;
+    else if (!text) delete proprii[k];
+    input.closest('.tinte-rand').querySelector('button').disabled = !text;
+  }
+  const suma = act.reduce((a,p)=>a+Math.round(Math.min(pr.maxActiune,proprii[p.symbol]??0)*10),0);
+  const eroare = campGresit ? `Introdu o țintă între 0 și ${pr.maxActiune}%, cu cel mult o zecimală.`
+    : suma > (100-pr.tintaETF)*10 ? `Țintele proprii însumează ${nf(suma/10,1)}%. Partea disponibilă pentru acțiuni este ${100-pr.tintaETF}%.` : '';
+  const mesaj = f.querySelector('[data-tinte-eroare]');
+  mesaj.hidden = !eroare; mesaj.textContent = eroare;
+  f.querySelector('[type=submit]').disabled = !!eroare || !!f.dataset.salvare;
+  const efective = M.tinte(list,pr,proprii);
+  let manual = 0, auto = 0;
+  for (const p of act) {
+    if (Object.hasOwn(proprii,p.symbol)) manual += efective[p.symbol];
+    else auto += efective[p.symbol];
+  }
+  for (const input of campuri) {
+    const k = input.dataset.tinta, fix = Object.hasOwn(proprii,k), pct = efective[k];
+    input.closest('.tinte-rand').querySelector('[data-tinta-efectiva]').textContent = pct == null ? 'Poziția nu mai este în plan'
+      : `${fix?'Țintă aplicată':'Automat'} ${nf(pct,1)}%`;
+  }
+  const liber = Math.max(0,100-pr.tintaETF-manual-auto);
+  f.querySelectorAll('.tinte-prev i').forEach((el,i)=>el.style.flexBasis = [pr.tintaETF,manual,auto][i]+'%');
+  f.querySelector('[data-tinte-etf]').textContent = pr.tintaETF+'%';
+  f.querySelector('[data-tinte-manual]').textContent = nf(manual,1)+'%';
+  f.querySelector('[data-tinte-auto]').textContent = nf(auto,1)+'%';
+  const libere = f.querySelector('[data-tinte-libere]');
+  libere.hidden = liber < .05; libere.querySelector('b').textContent = nf(liber,1)+'%';
+  return eroare ? null : M.curataTinteProprii(proprii);
+}
+function tinteLive(el){ actualizeazaTinte(el.form); }
+function tintaAuto(el){
+  const input = el.closest('.tinte-rand').querySelector('input');
+  input.value = ''; input.focus(); actualizeazaTinte(el.form);
+}
+async function salveazaTinte(ev, f){
+  ev.preventDefault();
+  if (!V || ED || f.dataset.salvare || doarCitire()) return;
+  const tinteProprii = actualizeazaTinte(f);
+  if (!tinteProprii) return;
+  const sesiune = V, vechi = sesiune.profil, nou = {...profilUser(), tinteProprii, alerte:alerte(), sincronizat:false};
+  f.dataset.salvare = '1';
+  f.querySelector('[type=submit]').disabled = true;
+  sesiune.profil = nou;
+  try { await salveazaSeif(); }
+  catch {
+    if (sesiune.profil === nou) sesiune.profil = vechi;
+    delete f.dataset.salvare;
+    f.querySelector('[type=submit]').disabled = false;
+    toast('Țintele nu s-au putut salva. Încearcă din nou.');
+    return;
+  }
+  if (V !== sesiune || sesiune.profil !== nou) return;
+  syncDetecteaza(); if (f.closest('.sheet.on')) closeSheet();
+  aplicaProfil(); vib(); render(); $('tinte-deschide')?.focus({preventScroll:true});
+  toast('Ținte aplicate în Plan.');
+  await sincronizeazaProfil();
+}
+
+// Alocarea: două inele (acum și ținta), pe ETF și sectoare.
 // Ținta pe sector = suma țintelor pozițiilor din sector (inclusiv ETF-urile alese, încă necumpărate).
 function alocareDate(pr){
   const list = [...SNAP.pozitii, ...(SNAP.virtuale||[])], t = M ? M.tinte(list, pr) : Object.fromEntries(list.map(p=>[p.symbol,p.tinta||0]));
@@ -3632,9 +3750,10 @@ const tile = (k, ico, titlu, val, sub, viz='', lat='') => `<button class="tile $
 // Galaxia din spate e decor. Tragi = rotești și înclini; atingi = alegi; „Ultimul an” = mărimile din ultimele 12 luni.
 const GX = { on:false, raf:0 };
 function galaxieHTML(){
+  const optiuni = SNAP.pozitii.filter(p=>!p.virtual && !p.etf).map(p=>p.symbol).sort((a,b)=>a.localeCompare(b));
   return `<div class="gx" data-noswipe><canvas id="gxc" aria-label="Portofoliul ca sistem solar: soarele e ETF-ul de bază, planetele sunt acțiunile, orbitele sunt sectoarele"></canvas>
-    <div class="gxtop"><span class="gxd" id="gxd"></span><button class="gxb" id="gxp" data-c="${A('gxReluare')}">${ic('play')}<span>Ultimul an</span></button></div>
-    </div><aside class="gxinfo cel-detail" id="gxi" aria-live="polite"></aside>`;
+    <div class="gxtop"><select id="gxPozitie" aria-label="Alege o poziție pe hartă" data-ch="${A('gxSelecteaza','$val')}"><option value="">Alege o poziție</option>${SNAP.pozitii.some(p=>p.etf)?'<option value="ETF">ETF-uri</option>':''}${optiuni.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select><span class="gxd" id="gxd"></span><button class="gxb" id="gxp" data-c="${A('gxReluare')}">${ic('play')}<span>Ultimul an</span></button></div>
+    </div>`;
 }
 function gxCul(n){ return cssv(n) || '#5aa2ff'; }
 const gxRng = seed => { let s = (seed * 48271 + 12345) % 2147483647 || 7; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; };
@@ -3889,13 +4008,20 @@ function gxAtinge(e){
   st.alegere = true;
   const hit = gxPozitieLa(x, y, GX.cadru || [], GX.etichete || [], GX.stea);
   // prima atingere alege planeta (vezi RSI, sectorul, dividendele); a doua intră în ea: zoom și fișa acțiunii
-  if (hit) { if (st.sel===hit.p.symbol) { const c = sectorInfo(hit.p.tema).c; zoomPlaneta(r.left+hit.q.x, r.top+hit.q.y, Math.max(hit.r,8), c.startsWith('--')?`var(${c})`:c, hit.p.symbol); return; } st.sel = GX.sel = hit.p.symbol; vib(); }
-  else if (GX.stea && Math.hypot(x-GX.stea.x,y-GX.stea.y) <= GX.stea.r+5) { st.sel = GX.sel = 'ETF'; vib(); }
-  else st.sel = GX.sel = null;
+  if (hit && st.sel===hit.p.symbol) { const c = sectorInfo(hit.p.tema).c; zoomPlaneta(r.left+hit.q.x, r.top+hit.q.y, Math.max(hit.r,8), c.startsWith('--')?`var(${c})`:c, hit.p.symbol); return; }
+  const stea = GX.stea && Math.hypot(x-GX.stea.x,y-GX.stea.y) <= GX.stea.r+5;
+  gxSelecteaza(hit?.p.symbol || (stea ? 'ETF' : ''));
+}
+function gxSelecteaza(symbol){
+  if (!GX.st) return;
+  GX.st.alegere = true;
+  GX.st.sel = GX.sel = symbol || null;
+  if (symbol) vib();
   gxInfo(); if (!GX.on) GX.cadruF?.(performance.now());
 }
 function gxInfo(){
   const el=$('gxi'); if (!el) return; const s=GX.st?.sel;
+  const selector=$('gxPozitie'); if (selector) selector.value = [...selector.options].some(o=>o.value===s) ? s : '';
   if (!s) { const prim = SNAP.pozitii.find(p=>!p.virtual && !p.etf); if (prim && GX.st && !GX.st.alegere) { GX.st.sel = GX.sel = prim.symbol; gxInfo(); return; } el.innerHTML = `<span class="sub">${gxEchilibru()} Glisează lateral pentru a roti harta. Atinge o planetă sau simbolul ei pentru detalii.</span>`; return; }
   if (s==='ETF') { const e=SNAP.pozitii.filter(p=>p.etf), w=e.reduce((a,p)=>a+p.pondere,0), D=GX.D; el.innerHTML = `<b>Soarele: ETF-ul de bază</b><span class="sub"> ${S.privat?'•••':nf(SNAP.totalRON,0)} lei · azi <span class="${cls(D?.ziP)}">${sg(D?.ziP,1)}%</span> · ETF-uri ${nf(w,1)}%, ținta ta e ${P().tintaETF}%</span>`; return; }
   const p = SNAP.pozitii.find(x=>x.symbol===s); if (!p) return;
@@ -3927,13 +4053,14 @@ function vAnaliza(){
   const etf = SNAP.pozitii.filter(p=>p.etf).reduce((sum,p)=>sum+p.pondere,0);
   const sector = Object.entries(SNAP.teme || {}).filter(([k])=>!/^ETF/i.test(k)).sort((a,b)=>b[1]-a[1])[0];
   h += `<div class="cel-atlas">
-  <div class="cel-atlas-head"><h1 class="cel-title">Analiză</h1><p>Structura portofoliului ${q('orbita')}</p></div>
+  <div class="cel-atlas-head"><div><h1 class="cel-title">Analiză</h1><p>Structura portofoliului ${q('orbita')}</p></div></div>
   <aside class="cel-metrics" aria-label="Structura portofoliului">
     <div><span>ETF-uri</span><strong>${nf(etf,1)}%</strong><small>Țintă ${nf(pr.tintaETF,0)}%</small></div>
     <div><span>Expunere USD · estimată</span><strong>${SNAP.valute?.USD == null?'—':nf(SNAP.valute.USD,1)+'%'}</strong></div>
     ${sector?`<div><span>Sectorul principal</span><strong>${nf(sector[1],1)}%</strong><small>${esc(sector[0])}</small></div>`:''}
   </aside>
   <div class="card gxc">${galaxieHTML()}
+    <aside class="gx-side"><div class="gxinfo cel-detail" id="gxi" aria-live="polite"></div>
     <div class="cel-legend-wrap"><details><summary>Cum citești harta</summary><div class="gxleg" data-c="${A('termen','orbita')}">${(()=>{ const ps = SNAP.pozitii, pr = P(), it = (svg, t) => `<span class="gxl">${svg}<span>${t}</span></span>`, h = [];
       const pl = (c1, c2, extra = '') => `<svg class="gxs" viewBox="0 0 28 28" aria-hidden="true"><defs><radialGradient id="g${c1.slice(1)}" cx="35%" cy="35%" r="70%"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></radialGradient></defs>${extra}<circle cx="14" cy="14" r="7" fill="url(#g${c1.slice(1)})"/></svg>`;
       h.push(it(`<svg class="gxs" viewBox="0 0 28 28" aria-hidden="true"><defs><radialGradient id="gS" cx="40%" cy="40%" r="60%"><stop offset="0" stop-color="#fffbe8"/><stop offset=".55" stop-color="#ffd36b"/><stop offset="1" stop-color="#ff8f30"/></radialGradient><radialGradient id="gC"><stop offset=".45" stop-color="#ffcf80" stop-opacity=".55"/><stop offset="1" stop-color="#ffcf80" stop-opacity="0"/></radialGradient></defs><circle cx="14" cy="14" r="13" fill="url(#gC)"/><circle cx="14" cy="14" r="7" fill="url(#gS)"/></svg>`, 'Soarele: ETF-ul de bază'));
@@ -3943,7 +4070,7 @@ function vAnaliza(){
       h.push(it(pl('#9ec4ff','#2a4a8c', '<circle cx="24" cy="10" r="2" fill="#dfe3ea"/><circle cx="5" cy="19" r="2" fill="#fbbf24"/>'), 'Lunile: plăți de dividend pe an'));
       h.push(it(pl('#d9c6a6','#5e4630', '<circle cx="14" cy="14" r="12.5" fill="#ff8a3d" opacity=".35"/><path d="M14 1.5a12.5 12.5 0 0 0 0 25z" fill="#7dd3fc" opacity=".55"/>'), 'Aura: RSI peste 70 / sub 30'));
       if (ps.some(p=>p.ind?.subProtectie)) h.push(it(pl('#d9c6a6','#5e4630', '<circle cx="14" cy="14" r="12.5" fill="#ff4664" opacity=".4"/>'), 'Aură roșie: sub nivelul de alertă'));
-      return h.join(''); })()}</div></details></div></div></div>`;
+      return h.join(''); })()}</div></details></div></aside></div></div>`;
   }
   // 2) Sănătatea, pe scurt
   h += sanatateOrbita(sn);
@@ -4238,7 +4365,14 @@ const syncVal = k => { if (k !== 'profil') return S[k] ?? null; if (!V?.profil) 
 // tipul așteptat al fiecărui câmp: o valoare de alt tip (dintr-o versiune viitoare sau stricată) se ignoră, nu strică aplicația
 const SYNC_TIP = { planFacut:'string', luniFacute:'array', citite:'array', quiz:'object', notifVazut:'string', alVazute:'array', actConf:'array', cod:'object', cronExp:'string', incepator:'boolean', profil:'object', exercitii:'object', simulari:'object' };
 const tipOk = (k, v) => v === null || (SYNC_TIP[k] === 'array' ? Array.isArray(v) : SYNC_TIP[k] === 'object' ? v && typeof v === 'object' && !Array.isArray(v) : typeof v === SYNC_TIP[k]);
-function syncSet(k, v){ if (!tipOk(k, v)) return; if (k === 'profil') { if (V) V.profil = v && typeof v === 'object' ? { ...v, sincronizat: !!V.profil?.sincronizat && JSON.stringify(profilDeTrimis(v)) === JSON.stringify(profilDeTrimis(V.profil)) } : V.profil; } else if (v === null || v === undefined) delete S[k]; else S[k] = v; }
+function syncSet(k, v){
+  if (!tipOk(k, v)) return;
+  if (k === 'profil') {
+    if (!V || !v) return;
+    const p = { ...v, tinteProprii: v.tinteProprii ?? V.profil?.tinteProprii };
+    V.profil = { ...p, sincronizat: !!V.profil?.sincronizat && JSON.stringify(profilDeTrimis(p)) === JSON.stringify(profilDeTrimis(V.profil)) };
+  } else if (v === null || v === undefined) delete S[k]; else S[k] = v;
+}
 const syncAmp = () => Object.fromEntries(SYNC_CAMPURI.map(k => [k, JSON.stringify(syncVal(k))]));
 const syncJA = () => new Map(J.map(x => [String(x.id), JSON.stringify(x)]));
 const SY = () => (S.sync ||= { t:{}, jm:{}, js:{}, rt:{}, rj:{}, rs:{} });
@@ -4661,10 +4795,10 @@ function progresGata(text){
   clearTimeout(progresGata.t); progresGata.t = setTimeout(() => { const b2 = $('bref'); b2?.classList.remove('gata'); if (!PROGRES_TEXT && b2) { b2.querySelector('small').textContent = 'Actualizează'; $('stare')?.removeAttribute('data-pas'); } }, 2200);
 }
 // Ce arată Acasă înainte de actualizare, ca după ea să clipească doar cifrele care s-au schimbat
-function cifreAcum(){ return [...document.querySelectorAll('#v .kpi3 > div')].map(d => { const e = d.querySelector('.mv,b'); return e?.getAttribute('aria-label') || e?.textContent || ''; }); }
+function cifreAcum(){ return [...document.querySelectorAll('#v .kpi3 > .home-kpi')].map(d => { const e = d.querySelector('.mv,b'); return e?.getAttribute('aria-label') || e?.textContent || ''; }); }
 function clipesteSchimbate(inainte){
   if (!inainte?.length) return; const lin = matchMedia('(prefers-reduced-motion: reduce)').matches || S.fx==='redus';
-  document.querySelectorAll('#v .kpi3 > div').forEach((d, k) => { const e = d.querySelector('.mv,b'), tx = e?.getAttribute('aria-label') || e?.textContent; if (!e || tx === inainte[k]) return;
+  document.querySelectorAll('#v .kpi3 > .home-kpi').forEach((d, k) => { const e = d.querySelector('.mv,b'), tx = e?.getAttribute('aria-label') || e?.textContent; if (!e || tx === inainte[k]) return;
     const n = x => parseFloat(String(x).replace(/[^\d,−-]/g,'').replace('−','-').replace(',','.')) * (/▼|−|scade/.test(x) ? -1 : 1);
     const sus = n(tx) >= n(inainte[k]); d.classList.remove('clip','sus','jos'); void d.offsetWidth; if (!lin) d.classList.add('clip', sus ? 'sus' : 'jos'); });
 }
@@ -5195,11 +5329,11 @@ const CMD = Object.freeze(Object.assign(Object.create(null), {
   adaugaAlerta, stergeAlerta, sincronizeazaProfil, salveazaProfil, planFacut, glosar, refuzuri, decideETF, comutaPlan, comutaEtfToate, arataVerdict,
   deschideLectie, arataModul, quiz, cautaTermen, deschideSect, gxReluare, avErr,
   blocheazaAcum, blocheazaAnim, enterDeblocheaza, setCont, setPerioada, hartaRest, laboratorT212, t212Dom, t212Metoda, drepturiAutor, confirmaOprire, opresteUrgenta, pasiOprire, pornesteDinNou, alarmeVazute, activitateConfirmata, codConfirmat, pazaDetalii, t212Verificat, comutaPrivat, setViz, setSort, setTema, comutaPas,
-  detComuta, detNota, detAd, setFx, sumaPas, setSuma, orizontLive, setOrizont, tintaLive, setTinta, setImpartire, setAnaTab, comutaNout, comutaPastila, sanPlaneta, renuntaProfil,
+  detComuta, detNota, detAd, setFx, sumaPas, setSuma, orizontLive, setOrizont, tintaLive, setTinta, setImpartire, setAnaTab, comutaNout, comutaPastila, sanPlaneta, renuntaProfil, tinteFoaie, tinteLive, tintaAuto, salveazaTinte, selecteazaOrbitaPlan,
   dupaInchidere, inchideSiRedeseneaza, quizAlege, quizUrm, alegeFisier, stergeJConfirmat,
   exportSeif, alegeSeif, arataForta, arataRho, setAnRaport, ghidDU, exportDU,
   deschideLectiePotrivita, arataRecap, raspundeRecap, simulator, verificaInainte, verifRasp, verifGata,
-  tokenFoaie, setTokenExp, setCronExp, calculatoareFoaie, calcAcces, rapSari, rapComuta, glosCauta, glosFiltru, profDeschide, exercitii, exAlege, exUrm, simCriza, creeazaCalculator, descarcaCalculator, calculatorDetalii, stergeCalculatorIntreaba, stergeCalculator, conectCalcFoaie, calcMod, alegeFisCalc, deschideCalculator, raportLuna, raportAnFoaie, tiparesteRaport, setIncepator, tur, reiaTur, verificaPornire, exportFoaie, exporta, optimizareFoaie,
+  tokenFoaie, setTokenExp, setCronExp, calculatoareFoaie, calcAcces, rapSari, rapComuta, glosCauta, glosFiltru, profDeschide, exercitii, exAlege, exUrm, simCriza, creeazaCalculator, descarcaCalculator, calculatorDetalii, stergeCalculatorIntreaba, stergeCalculator, conectCalcFoaie, calcMod, alegeFisCalc, deschideCalculator, raportLuna, raportAnFoaie, tiparesteRaport, setIncepator, tur, reiaTur, verificaPornire, exportFoaie, exporta, optimizareFoaie, gxSelecteaza,
   activeazaPush, activeazaNativ, testPush, opresteNotificari, comutaTipPush, comutaDiscret, salveazaPreferintePush, amanaPush, notificariFoaie,
   setFiltruNout, deschideDinNout, ghidFundal, conexiuniFoaie, parolaFoaie, aspectFoaie, ajutorFoaie, automatFoaie
 }));
@@ -5217,3 +5351,4 @@ const leaga = (tip, atr, doarEl) => document.addEventListener(tip, ev => {
 }, true);
 leaga('click','data-c',false); leaga('input','data-in',false); leaga('change','data-ch',false); leaga('keydown','data-kd',false);
 leaga('toggle','data-tg',true); leaga('error','data-er',true);
+leaga('submit','data-sub',true);

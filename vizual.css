@@ -1,0 +1,409 @@
+/* Analist — straturile vizuale ale portofoliului, planului și atlasului. */
+:root {
+  --cer-acasa: url("orizont-celest.jpg");
+  --cer-plan: linear-gradient(105deg, #0d132af2 4%, #11132ec0 52%, #11152b84), var(--cel-art);
+  --alama: #e7bd87;
+  --contur-noapte: #b6bef04a;
+  --fisa-sticla: color-mix(in srgb, var(--panel) 91%, var(--m1));
+}
+
+.cel-title,
+.pm-antet .cel-title {
+  font-size: clamp(2.05rem, 3.8vw, 3.35rem);
+  letter-spacing: -.042em;
+  text-wrap: balance;
+}
+
+/* Acasă: cerul este un strat propriu, cu instrumentele de citire sub el. */
+#v .cel-home {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+#v .cel-home .card.erou {
+  --ink: #fff3ef;
+  --ink2: #e7e6fb;
+  --mut: #c1c9e6;
+  --panel: #121b31;
+  --panel2: #192642;
+  --line: #9daee23a;
+  --pos: #8be2c4;
+  --neg: #ff9aaf;
+  --warn: #f0c699;
+  padding: 0;
+  border: 1px solid var(--contur-noapte);
+  border-radius: 26px;
+  background: linear-gradient(153deg, #172139, #0e1528 72%) !important;
+  box-shadow: 0 24px 67px #04071e49, inset 0 1px 0 #e4d8ff25;
+}
+.cel-home .erou::before { z-index: 3; }
+.home-horizon {
+  position: relative;
+  isolation: isolate;
+  padding: clamp(20px, 3.8vw, 44px);
+  overflow: hidden;
+  background: #10152a;
+}
+.home-sky {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  background: var(--cer-acasa, var(--cel-art)) 71% 48% / cover no-repeat;
+}
+#v[data-view=azi].intra .home-sky { animation: deschideOrizont 1.15s cubic-bezier(.15,.55,.3,1) both; }
+@keyframes deschideOrizont {
+  from { transform: scale(1.038); }
+  to { transform: scale(1); }
+}
+.home-sky::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #0e1329fb 4%, #10172ad8 46%, #11173123 83%), linear-gradient(0deg,#10182df5,transparent 52%);
+}
+#v .home-sky .hgal {
+  z-index: 1;
+  width: clamp(190px, 35%, 350px);
+  height: auto;
+  top: auto;
+  bottom: -34%;
+  inset-inline-end: -4%;
+  pointer-events: none;
+  opacity: .43;
+}
+.home-value { width: min(100%, 600px); min-width: 0; }
+.home-value .cel-title { margin: 0 0 17px; color: #fff2ec; }
+.home-value .cel-total-label { margin-top: 21px; color: #d3d9ee; }
+.home-value .cel-accounts { justify-content: flex-start; align-items: center; gap: 8px; }
+.home-value .cel-accounts .seg.mini { background: #0c152bcb; border-color: #9db1df40; }
+.home-value .cel-accounts .eye { width: auto; color: var(--ink2); }
+#v .home-value .hero.big {
+  --t6: clamp(2.2rem, 5.4vw, 5.25rem);
+  margin: 4px 0 0;
+  line-height: 1.05;
+  font-size: var(--t6);
+  letter-spacing: -.057em;
+  text-shadow: 0 5px 30px #030816;
+}
+.home-value .hero small { font-size: .36em; margin-inline-start: .25em; color: var(--alama); -webkit-text-fill-color: currentColor; }
+
+#v .cel-home .erou .kpi3 {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border-block: 1px solid var(--line);
+  background: linear-gradient(90deg, #283c602e, #182543);
+}
+#v .cel-home .kpi3 .home-kpi {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: clamp(10px, 2vw, 22px);
+  border: 0 !important;
+  border-radius: 0;
+  background: none !important;
+  color: var(--ink);
+  text-align: start;
+  font: inherit;
+}
+#v .cel-home .kpi3 .home-kpi + .home-kpi { border-inline-start: 1px solid var(--line) !important; }
+.home-kpi:is(button):hover { box-shadow: inset 0 -2px 0 var(--alama); cursor: pointer; }
+.home-kpi small { line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+.home-kpi span.mv, .home-kpi > b { font-size: clamp(.95rem, 2vw, 1.45rem); }
+.home-market { padding: clamp(14px, 2.4vw, 28px); }
+.home-market h2 { margin: 0; font: 500 clamp(1.2rem,2.4vw,1.65rem)/1.2 var(--display); }
+.home-market .perioade { margin-top: 10px; }
+.home-market .sub { line-height: 1.5; }
+#v .cel-home .home-market .chart {
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 70% 80%, #30427b53, transparent 75%),#0b1429d4;
+  box-shadow: inset 0 0 0 1px #b1c1fa20;
+}
+#v .cel-home .erou > .surse { margin: 0; padding: 11px clamp(14px,2.4vw,28px); border-top: 1px solid var(--line); }
+.cel-home .surse .sch { padding: 3px 7px; background: none; border-color: transparent; }
+
+.cel-home .home-aside { display: grid; align-content: start; gap: 14px; min-width: 0; }
+#v .home-aside .todo {
+  margin: 0;
+  padding: clamp(16px,2vw,27px);
+  background: radial-gradient(ellipse at 110% -10%, color-mix(in srgb,var(--k) 20%,transparent),transparent 58%), var(--fisa-sticla);
+  border-color: color-mix(in srgb,var(--k) 35%,var(--line));
+  border-inline-start: 3px solid var(--k);
+}
+.home-aside .home-signal { display: flex; align-items: center; gap: 12px; }
+.home-aside .todo h2 { font: 500 clamp(1.25rem,2.2vw,1.7rem)/1.15 var(--display); margin: 0 0 4px; }
+.home-aside .todo h3 { margin: 16px 0 8px; }
+.home-aside .todo p { line-height: 1.55; }
+.hfoot-text { display: grid; flex: 1; min-width: 0; gap: 2px; font-size: var(--t2); }
+.home-aside .cel-brief { margin: 0; min-width: 0; padding: clamp(16px,2vw,24px); }
+.home-edition { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.home-edition h2 { margin: 0; font: 500 1.15rem/1.23 var(--display); }
+.home-aside .cel-brief .rtit { font-size: clamp(1.05rem,2vw,1.34rem); margin-block: 10px 6px; }
+.home-aside .cel-brief .rpst { display: grid; grid-template-columns: minmax(0,1fr); gap: 5px; }
+.home-aside .cel-brief .rpas { width: 100%; }
+#v .home-aside .hfoot {
+  display: flex;
+  text-align: start;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 66px;
+  margin: 0;
+  padding: 12px 15px;
+  color: var(--ink);
+  background: linear-gradient(100deg,color-mix(in srgb,var(--pos) 12%,var(--panel)),var(--panel));
+  border: 1px solid color-mix(in srgb,var(--pos) 36%,var(--line));
+  border-radius: var(--r4);
+}
+@media(min-width: 1060px) {
+  #v .cel-home { grid-template-columns: minmax(0,2.6fr) minmax(245px,1fr); align-items: start; }
+}
+@media(min-width: 650px) and (max-width: 1059px) {
+  .cel-home .home-aside { grid-template-columns: minmax(0,1.8fr) minmax(0,1fr); align-items: start; }
+}
+
+/* Plan: proporțiile rămân lizibile la orice lățime reală a panoului. */
+#v[data-view=plan] .card.pmis {
+  display: block;
+  container-type: inline-size;
+  min-width: 0;
+  padding: clamp(16px,3vw,36px);
+  background: var(--cer-plan) 55% 54% / cover no-repeat !important;
+  border: 1px solid var(--contur-noapte);
+  border-radius: 25px;
+  color: var(--ink);
+  box-shadow: 0 22px 65px #070b2047, inset 0 1px 0 #f4e3ff20;
+}
+.pmis .pm-antet { padding-bottom: 15px; border-bottom-color: #c6c7f64a; }
+.pmis .cel-period { color: var(--alama); text-transform: capitalize; }
+.pm-compozitie {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  align-items: center;
+  gap: clamp(14px,2.5cqi,30px);
+  padding-top: clamp(14px,2.1cqi,26px);
+}
+.pm-compozitie .pmg {
+  width: min(90%,220px);
+  height: auto;
+  aspect-ratio: 1;
+  justify-self: center;
+  padding: 8px;
+  border: 1px solid #aac3ff38;
+  border-radius: 50%;
+  background: radial-gradient(circle,#111d36e6 0 47%,#526db33d 60%,#151f4896 66%,transparent 72%);
+  box-shadow: 0 8px 45px #060e28c0;
+  filter: none;
+}
+.pm-compozitie .pmo { stroke: #b7c8ec72; }
+.pm-compozitie .pmb { stroke: #a7bcfa23; }
+.pm-compozitie .pmc { inset: 25%; }
+.pm-compozitie .pmc b { display: block; font-size: clamp(1.15rem,4cqi,2rem); }
+.pm-compozitie .pmc small { display: block; white-space: nowrap; }
+.pm-compozitie [data-plan-selectie] b { font-size: clamp(1rem,3cqi,1.4rem); }
+.pm-compozitie .pms { transition: opacity .27s ease; }
+.pm-compozitie .pms.in-umbra { opacity: .24; }
+.pm-compozitie .pmtit { font-family: var(--display); font-weight: 500; }
+.pm-compozitie .pmt .pm-buget { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+.pm-compozitie .pm-buget > div { background: #121a31df; border: 1px solid #b5c3fa26; }
+.pm-compozitie .pm-buget dd { font-size: clamp(.875rem,2.2cqi,1.2rem); white-space: nowrap; }
+.pm-compozitie .pm-actual { margin-block: 10px 12px; }
+#v[data-view=plan] .pm-compozitie .pmleg {
+  display: grid;
+  gap: 3px;
+  grid-column: auto;
+  width: 100%;
+  min-width: 0;
+  padding: clamp(8px,2cqi,20px);
+  align-content: center;
+  align-self: stretch;
+  border: 1px solid #b5c3fa46;
+  border-radius: 16px;
+  background: linear-gradient(155deg,#1d2846e8,#10172ded 80%);
+}
+.pm-compozitie .pmleg h3 { padding: 5px 7px 8px; }
+.pm-compozitie button.pml {
+  width: 100%;
+  grid-template-columns: 7px auto minmax(12px,1fr) auto max-content;
+  gap: clamp(4px,1cqi,10px);
+  align-items: center;
+  min-height: 40px;
+  padding: 5px 7px;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  text-align: start;
+  color: var(--ink);
+}
+.pm-compozitie button.pml:hover,
+.pm-compozitie button.pml[aria-pressed=true] { border-color: #c2cafa66; background: #8498e72a; }
+.pm-compozitie .pml strong { min-width: 0; white-space: nowrap; }
+.pm-compozitie .pml em { white-space: nowrap; }
+.pm-compozitie .pml > i { height: 7px; width: 7px; box-shadow: 0 0 12px currentColor; }
+.pm-confirmare { margin-top: 14px; }
+@container(min-width: 570px) {
+  .pm-compozitie { grid-template-columns: minmax(155px,.75fr) minmax(0,1.45fr); }
+  #v[data-view=plan] .pm-compozitie .pmleg { grid-column: 1/-1; }
+}
+@container(min-width: 900px) {
+  .pm-compozitie { grid-template-columns: minmax(172px,.75fr) minmax(0,1.35fr) minmax(0,1.25fr); }
+  #v[data-view=plan] .pm-compozitie .pmleg { grid-column: auto; }
+}
+.card.aloc { background: linear-gradient(140deg,color-mix(in srgb,var(--m1) 13%,var(--panel)),var(--panel)) !important; }
+.aloc .alsvg { filter: drop-shadow(0 6px 16px color-mix(in srgb,var(--m1) 29%,transparent)); }
+.aloc .ali > b { font-variant-numeric: tabular-nums; }
+
+/* Analiză: planetele sunt instrumentul, iar detaliile au un plan de lectură propriu. */
+#v .cel-atlas {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--contur-noapte);
+  border-radius: 25px;
+  background: linear-gradient(163deg,#0d132bd9,#101a33b5 58%,#0d142bf6),var(--cel-art) 48% 55% / cover no-repeat !important;
+  box-shadow: 0 20px 60px #06091b45, inset 0 1px 0 #f2e3ff28;
+}
+#v .cel-atlas .cel-atlas-head { border-bottom: 1px solid #b5c2ee48; padding-bottom: 13px; }
+#v .cel-atlas .cel-atlas-head .cel-title { margin-bottom: 5px; }
+#v .cel-atlas .cel-atlas-head p { color: #d1d9f5; }
+#v .cel-atlas .cel-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr));
+  gap: 7px;
+}
+#v .cel-atlas .cel-metrics > div {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-height: 0;
+  padding: clamp(8px,1.5vw,16px);
+  background: #101b32ed;
+  color: #f2f1ff;
+  border: 1px solid #aebfe84f;
+  border-radius: 13px;
+}
+#v .cel-atlas .cel-metrics strong { color: #e2dcff; font-size: clamp(1.1rem,2.65vw,2rem); }
+#v .cel-atlas .cel-metrics span, #v .cel-atlas .cel-metrics small { color: #c3cee9; }
+#v .cel-atlas .gxc { grid-template-columns: minmax(0,1fr); align-items: start; gap: 12px; }
+#v .cel-atlas .gx {
+  background: #090f22;
+  border: 1px solid #aebce03e;
+  border-radius: 17px;
+}
+#v .cel-atlas .gxtop {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  background: #121e36;
+  color: #e6eaff;
+  border-bottom: 1px solid #b1c1ea32;
+  padding: 4px 8px;
+}
+#v .cel-atlas .gxtop .gxd:not(:empty) { order: 1; width: 100%; padding: 2px 6px; }
+#v .cel-atlas .gxtop select, #v .cel-atlas .gxtop .gxb {
+  color-scheme: dark;
+  margin: 0;
+  min-height: 44px;
+  width: auto;
+  max-width: 100%;
+  font: inherit;
+  font-size: var(--t2);
+  color: #e6eaff;
+  border-color: #b1c1ea49;
+  background: #1b2b49;
+}
+#v .cel-atlas .gxtop select { padding: 5px 8px; border-radius: 8px; }
+#v .cel-atlas .gx canvas {
+  background: radial-gradient(ellipse at 50% 47%,#1d325782,transparent 74%),#0b1329;
+  height: clamp(255px,43vw,565px);
+}
+#v .cel-atlas .cel-detail {
+  background: radial-gradient(ellipse at right top,color-mix(in srgb,var(--m2) 12%,transparent),transparent 64%),var(--panel);
+  min-width: 0;
+  min-height: 0;
+  align-content: start;
+}
+.cel-atlas .gx-side { display: grid; align-content: start; gap: 12px; min-width: 0; }
+.cel-atlas .gx-side .cel-legend-wrap { min-width: 0; }
+@media(min-width: 890px) {
+  #v .cel-atlas .gxc { grid-template-columns: minmax(0,3fr) minmax(185px,1fr); }
+}
+
+/* Același desen al suprafețelor în raport, jurnal, lecții și setări. */
+.cel-pagehead.cel-news, .cel-pagehead.cel-study {
+  overflow: hidden;
+  padding-block: clamp(17px,3.8vw,42px);
+  background: linear-gradient(100deg,#11182df6 0%,#14213adf 48%,#171c3a69), var(--cel-art) 57% 23% / cover;
+  border-color: var(--contur-noapte);
+  color: #fff4f1;
+}
+.cel-pagehead.cel-news h1, .cel-pagehead.cel-study h1 { color: #fff4f1; }
+.cel-pagehead.cel-news p, .cel-pagehead.cel-study p { color: #d4def2; }
+.cel-pagehead.cel-study::after {
+  inset: 50% 24px auto auto;
+  width: 96px;
+  height: 36px;
+  transform: translateY(-50%) rotate(-22deg);
+}
+.cel-news-stats div { background: #101c34e8; color: #eadbff; border-color: #b4c6ee5a; }
+.cel-news-stats span { color: #c9d4ed; }
+#v[data-view=noutati] .cel-news-item {
+  background: linear-gradient(105deg,color-mix(in srgb,var(--k) 9%,var(--panel)),var(--panel) 42%) !important;
+  border-inline-start: 3px solid color-mix(in srgb,var(--k) 68%,var(--line)) !important;
+}
+#v[data-view=invata] .acad {
+  background: linear-gradient(105deg,color-mix(in srgb,var(--m1) 15%,var(--panel)),var(--panel) 80%) !important;
+}
+#v .cel-brief {
+  background: linear-gradient(115deg,color-mix(in srgb,var(--m1) 13%,var(--panel)),var(--panel) 85%) !important;
+  border-block-start: 1px solid color-mix(in srgb,var(--m1) 60%,var(--line)) !important;
+}
+.cel-report .rp-hero {
+  background: linear-gradient(90deg,#11132efa,#19254ace 58%,#15214169),var(--cel-art) 72% 21% / cover;
+  border-color: #adb9f16a;
+}
+.sethero { background: linear-gradient(110deg,color-mix(in srgb,var(--m1) 20%,var(--panel)),var(--panel) 85%) !important; }
+
+body:not(.nolive) nav button.on {
+  box-shadow: inset 0 -2px 0 color-mix(in srgb,var(--alama) 78%,transparent);
+}
+@media(max-width: 600px) {
+  #v .cel-home .card.erou, #v .cel-atlas, #v[data-view=plan] .card.pmis { border-radius: 18px; }
+  .home-horizon { padding: 18px 13px; }
+  .home-sky { background-position: 64% 46%; }
+  .home-sky::after { background: linear-gradient(90deg,#11182dec,#13183176),linear-gradient(0deg,#0e172cef,transparent 62%); }
+  #v .home-sky .hgal { bottom: -31%; opacity: .25; }
+  .home-value .cel-title { margin-bottom: 9px; }
+  .home-value .cel-total-label { margin-top: 12px; }
+  #v .home-value .hero.big { --t6: clamp(2rem,9vw,3rem); }
+  #v .cel-home .erou .kpi3 { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  #v .cel-home .kpi3 .home-kpi:first-child { grid-column: 1/-1; border-bottom: 1px solid var(--line) !important; }
+  #v .cel-home .kpi3 .home-kpi:nth-child(2) { border-inline-start: 0 !important; }
+  #v .home-market .pseg button { min-width: 34px; padding-inline: 5px; }
+  #v .cel-atlas .cel-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #v .cel-atlas .cel-metrics > div:last-child:nth-child(odd) { grid-column: 1/-1; }
+  #v .cel-atlas .gx canvas { height: clamp(235px,72vw,375px); }
+  .pm-compozitie .pmg { width: min(67%,180px); }
+}
+@media(pointer: coarse) {
+  .pm-compozitie button.pml { min-height: 44px; }
+}
+@media(prefers-reduced-motion: reduce) {
+  #v[data-view=azi].intra .home-sky { animation: none; }
+  .pm-compozitie .pms { transition: none; animation: none; }
+  .pm-compozitie .pmbar u { animation: none; }
+}
+html.fx-redus #v[data-view=azi].intra .home-sky { animation: none; }
+html.fx-redus .pm-compozitie .pms { transition: none; animation: none; }
+html.fx-redus .pm-compozitie .pmbar u { animation: none; }
+html.fx-redus #v .home-sky .hgal { opacity: .23; }

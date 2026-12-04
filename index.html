@@ -338,6 +338,22 @@ input[type=range]{padding:0;margin:8px 0 0;height:36px;accent-color:var(--acc);b
 .alsvg .arc{transition:stroke-dasharray .6s cubic-bezier(.2,.8,.2,1),stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1)}
 .alleg{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}.ali{display:grid;grid-template-columns:10px 1fr auto;gap:8px;align-items:center;font-size:var(--t2)}
 .ali i{width:10px;height:10px;border-radius:3px}.ali span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink2)}.ali b{font-size:var(--t1);white-space:nowrap}.ali .alt{color:var(--ink)}
+.tinte-prev{display:flex;height:8px;overflow:hidden;border-radius:99px;background:var(--line)}
+.tinte-prev i{flex:0 0 0;transition:flex-basis .28s cubic-bezier(.2,.8,.2,1)}
+.tinte-prev i:nth-child(1){background:var(--acc)}.tinte-prev i:nth-child(2){background:var(--s2)}.tinte-prev i:nth-child(3){background:var(--s3)}
+.tinte-leg{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px}.tinte-leg b{color:var(--ink)}
+.tinte-leg span::before{display:inline-block;content:'';background:var(--line);width:7px;height:7px;border-radius:50%;margin-right:5px}
+.tinte-leg span:nth-child(1)::before{background:var(--acc)}.tinte-leg span:nth-child(2)::before{background:var(--s2)}.tinte-leg span:nth-child(3)::before{background:var(--s3)}
+.tinte-rand{display:grid;grid-template-columns:minmax(0,1fr) 80px auto;align-items:center;gap:10px;border-top:1px solid var(--line);padding:8px 0}
+.tinte-rand small{display:block;line-height:1.35}.tinte-rand b{overflow-wrap:anywhere}
+.tinte-rand label{display:flex;align-items:center;gap:4px;color:var(--mut);font-size:var(--t1)}
+.tinte-rand input{min-width:0;width:100%;margin:0;padding:9px 5px;text-align:center;min-height:44px;font-size:16px}
+.tinte-rand input[aria-invalid="true"]{border-color:var(--neg)}.tinte-rand button{min-height:44px}
+.tinte-eroare{color:var(--neg)}.tinte-editor button:disabled{opacity:.55;cursor:default}
+.tinte-final{position:sticky;bottom:-1px;background:var(--panel);border-top:1px solid var(--line);padding:10px 0 2px}
+.tinte-actiuni{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tinte-actiuni .btn+.btn{margin:0}
+html.fx-redus .tinte-prev i{transition:none}
+@media(prefers-reduced-motion:reduce){.tinte-prev i{transition:none}}
 @media (max-width:370px){.alw{flex-direction:column;align-items:stretch}.alsvg{margin:0 auto}}
 /* tranziții continue */
 /* Plan: liste pliabile, acțiunile tale */
@@ -946,10 +962,10 @@ header.compact #stare[data-pas]::after{content:attr(data-pas);font-size:var(--t1
 header.compact #stare[data-pas^="✓"]::after{color:var(--pos)}
 #bref.rul .ni,#bref.rul .ico{animation:spin 1.1s linear infinite}
 @media (prefers-reduced-motion:reduce){#bref.rul .ni,#bref.rul .ico{animation:none}}
-.kpi3>div.clip{position:relative}
-.kpi3>div.clip::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;animation:clipF 1.6s ease-out}
-.kpi3>div.clip.sus::after{box-shadow:inset 0 0 0 1.5px var(--pos);background:color-mix(in srgb,var(--pos) 16%,transparent)}
-.kpi3>div.clip.jos::after{box-shadow:inset 0 0 0 1.5px var(--neg);background:color-mix(in srgb,var(--neg) 16%,transparent)}
+.kpi3>.clip{position:relative}
+.kpi3>.clip::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;animation:clipF 1.6s ease-out}
+.kpi3>.clip.sus::after{box-shadow:inset 0 0 0 1.5px var(--pos);background:color-mix(in srgb,var(--pos) 16%,transparent)}
+.kpi3>.clip.jos::after{box-shadow:inset 0 0 0 1.5px var(--neg);background:color-mix(in srgb,var(--neg) 16%,transparent)}
 @keyframes clipF{0%,30%{opacity:1}100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){#rbar.nedet i{animation:none;background:var(--acc);opacity:.5}}
 .gxleg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:8px 0 0;padding:12px 16px;color:var(--ink2);font-size:var(--t1);cursor:pointer;border-top:1px solid var(--line)}
@@ -1718,6 +1734,7 @@ html.inchis #cer::before{background:linear-gradient(100deg,#0b102347,#080b17c9),
 }
 
 </style>
+<link rel="stylesheet" href="vizual.css">
 </head>
 <body>
 <div id="cer" aria-hidden="true"></div>

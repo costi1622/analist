@@ -3,7 +3,7 @@
 //   MOD=zi        după închiderea bursei US: analiza completă
 //   MOD=intraday  din oră în oră cât e bursa deschisă: doar mișcări mari și praguri de protecție
 import { VERSION, PROFIL, MISCARE_ZI, OCAZII, IMPOZIT, PAZA, TER, COMISION_FX, ACTIUNI_CATALOG, ETF_CATALOG } from './config.js';
-import { referintaZi, costInLei, valoareEtoro, verificariBunSimt, sentimentPiata, verdictCumparare, noteazaJurnal, evalueazaJurnal, rezumatJurnal, simboluriJurnalDeUrmarit, ziConfirmataJurnal, indicators, serie, construiesteSnapshot, schimbari, canon, ETICHETE, fmt, dataRo, ziBucuresti, de, oportunitateIntraday, derivaProfil, xirr, aceleasiDepuneri, evolutieConturi, luniDividende, scorIdee, themeOf, monedaOf, raportAnual, ocaziiPlan, ziRezumat, bazaMiscare, bugetLunar, planLunar, planExact, sintezaMiscare } from './engine.js';
+import { referintaZi, costInLei, valoareEtoro, verificariBunSimt, sentimentPiata, verdictCumparare, noteazaJurnal, evalueazaJurnal, rezumatJurnal, simboluriJurnalDeUrmarit, ziConfirmataJurnal, indicators, serie, construiesteSnapshot, schimbari, canon, ETICHETE, fmt, dataRo, ziBucuresti, de, oportunitateIntraday, derivaProfil, xirr, aceleasiDepuneri, evolutieConturi, luniDividende, scorIdee, themeOf, monedaOf, raportAnual, ocaziiPlan, ziRezumat, bazaMiscare, bugetLunar, planLunar, planExact, sintezaMiscare, luniRitm, istoricRitmInvestitii } from './engine.js';
 import { t212Positions, t212Sumar, etoroPositions, etoroResolve, etoroCandles, fhFundamentale, fhRezultate, paralel,
   bnrAzi, bnrAn, cursLa, cursCumparare, inflatieEurostat, t212Realizat, etoroRealizat, t212Executii, t212Dividende, etoroSigle, t212Instrumente, etoroDrepturi } from './sources.js';
 import { pazaRetea, activitateNoua, alarmeActivitate, scrieEtoro, scopuriScriere } from './paza.js';
@@ -487,12 +487,12 @@ async function banii(env, KV, snap, positions, fx, azi, erori, market = {}) {
   if (ex.schema!==2) { ex.schema=2; ex.complet=false; ex.cursor=null; }
   const div = J(await KV.get('dividende'), { lista: [], cursor:null, complet:false });
   if (div.schema!==2) { div.schema=2; div.complet=false; div.cursor=null; }
-  let istoricT212Ok = true, dividendeT212Ok = true;
+  let istoricT212Ok = true, dividendeT212Ok = true, ritmT212Ok = true;
   if (env.T212_KEY) {
     // execuțiile și dividendele sunt endpoint-uri diferite, cu limite separate: se citesc în paralel
     await Promise.all([(async () => { try {
       const stiute = new Set(ex.lista.map(x => x.id));
-      if (ex.lista.length) { const n = await t212Executii(env, stiute, null, 2); ex.lista.push(...n.executii); snap._execNoi.push(...n.executii); }
+      if (ex.lista.length) { const n = await t212Executii(env, stiute, null, 2); ex.lista.push(...n.executii); snap._execNoi.push(...n.executii); ritmT212Ok = !n.urm; }
       if (!ex.complet) { const v = await t212Executii(env, new Set(), ex.cursor, 4); ex.lista.push(...v.executii); ex.cursor = v.urm; ex.complet = !v.urm; snap._execNoi.push(...v.executii.filter(x=>!stiute.has(x.id))); }
       ex.lista = [...new Map(ex.lista.map(x => [x.id, x])).values()];
       snap._execNoi = [...new Map(snap._execNoi.map(x=>[x.id,x])).values()];
@@ -538,12 +538,16 @@ async function banii(env, KV, snap, positions, fx, azi, erori, market = {}) {
   const luna = azi.slice(0,7), lunaCurenta = d => d?.startsWith(luna+'-') && d<=azi;
   const detectat = broker => (snap.operatiuni||[]).reduce((a,o)=>
     o.broker===broker && o.tip==='cumparare' && lunaCurenta(o.data) && o.lei>0 ? a+o.lei : a,0);
-  const t212Masurat = ex.lista.filter(x=>x.tip==='cumparare' && lunaCurenta(x.data)).reduce((a,x)=>{
+  const fereastraRitm = luniRitm(luna), deLaRitm = fereastraRitm[0];
+  const executiiRitm = ex.lista.filter(x=>x.tip==='cumparare' && x.data>=deLaRitm && x.data<=azi).map(x=>{
     const moneda = x.monedaCont || (contT212Ron ? 'RON' : null);
     const curs = moneda==='RON' ? 1 : moneda ? cursLa(bnr,x.data,moneda) : null;
-    return a+(curs>0 ? x.lei*curs : 0);
-  },0);
-  const eToroMasurat = et.flatMap(p=>p.loturi||[]).filter(l=>lunaCurenta(l.data)).reduce((a,l)=>a+l.usd*(cursCumparare(bnr,l.data,'USD')||0),0);
+    return {data:x.data, symbol:canon(x.symbol), lei:curs>0 ? x.lei*curs : null};
+  });
+  const loturiRitm = et.flatMap(p=>(p.loturi||[]).filter(l=>lunaCurenta(l.data))
+    .map(l=>({data:l.data,symbol:canon(p.symbol),lei:l.usd*(cursCumparare(bnr,l.data,'USD')||0)})));
+  const t212Masurat = executiiRitm.filter(x=>lunaCurenta(x.data)).reduce((a,x)=>a+(x.lei||0),0);
+  const eToroMasurat = loturiRitm.reduce((a,l)=>a+l.lei,0);
   const sursePlati = [{broker:'Trading 212', masurat:t212Masurat},{broker:'eToro', masurat:eToroMasurat}].map(s=>{
     const masuratComplet = s.broker==='Trading 212' && ex.complet && istoricT212Ok && executiiRON.length===ex.lista.length
       && executiiRON.filter(x=>x.tip==='cumparare' && lunaCurenta(x.data)).every(x=>x.lei>0);
@@ -552,6 +556,16 @@ async function banii(env, KV, snap, positions, fx, azi, erori, market = {}) {
       estimat: s.broker==='eToro' ? !!env.ETORO_USER_KEY : !!env.T212_KEY && !masuratComplet};
   });
   snap.investitiiLunare = {luna, lei:sursePlati.reduce((a,s)=>a+s.lei,0), estimat:sursePlati.some(s=>s.estimat), surse:sursePlati};
+  const bugeteVechi = J(await KV.get('bugeteRitm'), {}) || {};
+  const bugeteRitm = Object.fromEntries(fereastraRitm.filter(x=>Number.isFinite(bugeteVechi[x]) && bugeteVechi[x]>0).map(x=>[x,bugeteVechi[x]]));
+  bugeteRitm[luna] = snap.profil.contributieTipica;
+  await KV.put('bugeteRitm',JSON.stringify(bugeteRitm));
+  snap.ritmInvestitii = istoricRitmInvestitii({
+    azi,bugete:bugeteRitm,executiiT212:executiiRitm,loturiEtoro:loturiRitm,
+    operatiuni:J(await KV.get('operatiuni'),snap.operatiuni||[]),
+    completT212:!!env.T212_KEY && ex.complet && istoricT212Ok && ritmT212Ok,
+    t212Configurat:!!env.T212_KEY,etoroConfigurat:!!env.ETORO_USER_KEY
+  });
   // v0.42: costul pozițiilor eToro în lei, cu cursul BNR din ziua fiecărei cumpărări (nu cu cel de azi). Altfel, câștigul sau
   // pierderea din curs (dolarul a urcat de la ~4,29 la ~4,75 lei în 2026) nu apărea nicăieri. Cum faci și la impozit.
   const costLei = {};

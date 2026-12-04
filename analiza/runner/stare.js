@@ -23,7 +23,13 @@ export function curataStare(o) {
 
 export function imbinaStare(vechi, nou) {
   const a = curataStare(vechi), b = curataStare(nou), r = { v: 1, t: { ...a.t }, c: { ...a.c }, j: [], s: { ...a.s } };
-  for (const k of Object.keys(b.t)) if (!r.t[k] || b.t[k] > r.t[k]) { r.t[k] = b.t[k]; r.c[k] = b.c[k]; }
+  for (const k of Object.keys(b.t)) if (!r.t[k] || b.t[k] > r.t[k]) {
+    r.t[k] = b.t[k];
+    const v = b.c[k];
+    const tinte = k === 'profil' ? a.c.profil?.tinteProprii : undefined;
+    r.c[k] = tinte !== undefined && v && typeof v === 'object' && !Array.isArray(v) && !Object.hasOwn(v, 'tinteProprii')
+      ? { ...v, tinteProprii: tinte } : v;
+  }
   for (const [id, t] of Object.entries(b.s)) if (!r.s[id] || t > r.s[id]) r.s[id] = t;
   const m = new Map(); for (const n of [...a.j, ...b.j]) { const k = String(n.id), x = m.get(k); if (!x || n.m > x.m) m.set(k, n); }
   r.j = [...m.values()].filter(n => !(r.s[String(n.id)] >= n.m)).sort((x, y) => (y.m > x.m ? 1 : -1)).slice(0, MAX_JURNAL);

@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ruleaza, pushInfo } from './analiza.js';
-import { avertizariPortofoliu } from './engine.js';
+import { avertizariPortofoliu, curataTinteProprii } from './engine.js';
 import { aplicaPush, trimite } from './notificari.js';
 import { pazaRetea } from './paza.js';
 import { cheieDate, cripteaza, decripteaza, PEM_OK } from './seif.js';
@@ -73,8 +73,14 @@ if (env.PROFIL_NOU) {
     const tintaETF = Number.isInteger(p.tintaETF) && p.tintaETF >= 0 && p.tintaETF <= 100 ? p.tintaETF : null;
     const alese = (Array.isArray(p.alese) ? p.alese : []).filter(k => ETF_CATALOG[k] || ACTIUNI_CATALOG[k]).slice(0, 10);
     const impartire = p.impartire === 'tinte' ? 'tinte' : 'echilibrat';
-    cache.profil = JSON.stringify({ anTinta: p.anTinta, suma: Math.round(p.suma), alerte, ...(tintaETF != null ? { tintaETF } : {}), alese, impartire });
-    if (confirmareProfil) confirmareProfil.ok = true;
+    let vechi; try { if (p.tinteProprii == null && cache.profil) vechi = JSON.parse(cache.profil); } catch {}
+    const tinteProprii = p.tinteProprii ?? vechi?.tinteProprii;
+    cache.profil = JSON.stringify({ anTinta: p.anTinta, suma: Math.round(p.suma), alerte, ...(tintaETF != null ? { tintaETF } : {}), alese, impartire,
+      ...(tinteProprii !== undefined ? { tinteProprii: curataTinteProprii(tinteProprii) } : {}) });
+    if (confirmareProfil) {
+      confirmareProfil.ok = true;
+      if (p.tinteProprii != null) confirmareProfil.tinteProprii = true;
+    }
     console.log('Profil actualizat din aplicație.');
   } catch (e) { console.log(`::warning::Profilul primit din aplicație a fost ignorat: ${e.message}`); }
 }

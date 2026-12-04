@@ -111,6 +111,12 @@ export function serie(candles, n = 260) {
 // u = { anTinta, suma } setate de tine în aplicație. Orizontul scade singur, an de an,
 // iar strategia devine treptat mai prudentă pe măsură ce te apropii de anul în care ai nevoie de bani.
 const intreg = (x, lo, hi, d) => { const n = Math.round(+x); return Number.isFinite(n) ? Math.min(Math.max(n, lo), hi) : d; };
+export function curataTinteProprii(tinte) {
+  if (!tinte || typeof tinte !== 'object' || Array.isArray(tinte)) return {};
+  return Object.fromEntries(Object.entries(tinte)
+    .filter(([symbol, pct]) => /^[A-Z0-9][A-Z0-9._-]{0,31}$/.test(symbol) && Number.isFinite(pct) && pct >= 0 && pct <= 100)
+    .map(([symbol, pct]) => [symbol, Math.round(pct * 10) / 10]));
+}
 export function derivaProfil(u = {}, azi = new Date().toISOString().slice(0, 10)) {
   const an = +azi.slice(0, 4);
   const anTinta = intreg(u.anTinta, an + 1, an + 50, an + PROFIL.orizontAni);
@@ -124,6 +130,7 @@ export function derivaProfil(u = {}, azi = new Date().toISOString().slice(0, 10)
   return { ...PROFIL, orizontAni: h, anTinta, treapta: t.nume, impartire,
     contributieTipica: suma, contributieMin: suma, contributieMax: suma,
     tintaETF: proprie ?? t.etf, tintaETFRecomandat: t.etf, tintaETFProprie: proprie != null, alese,
+    tinteProprii: curataTinteProprii(u.tinteProprii ?? TINTE),
     maxActiune: t.actiune, maxTema: t.tema,
     transaMinima: Math.min(PROFIL.transaMinima, suma), maxCumparariPeLuna: unaSingura ? 1 : impartire === 'echilibrat' ? Math.floor(suma / PROFIL.transaMinima) : PROFIL.maxCumparariPeLuna };
 }
@@ -216,7 +223,7 @@ export function pariuriEfective(ponderi, M) {
 // Intră în calcul cu valoare 0, ca planul lunar să le poată da bani; dispar singure când apar în cont.
 export function cuAlese(list, alese = []) {
   const are = new Set(list.map(g => g.symbol));
-  const virt = alese.filter(k => (ETF_CATALOG[k] || ACTIUNI_CATALOG[k]) && !are.has(k)).map(k => ({ symbol: k, name: (ETF_CATALOG[k] || ACTIUNI_CATALOG[k]).nume, valueRON: 0, costRON: 0, pnlRON: 0, pnlPct: 0, pondere: 0,
+  const virt = [...new Set(alese)].filter(k => (ETF_CATALOG[k] || ACTIUNI_CATALOG[k]) && !are.has(k)).map(k => ({ symbol: k, name: (ETF_CATALOG[k] || ACTIUNI_CATALOG[k]).nume, valueRON: 0, costRON: 0, pnlRON: 0, pnlPct: 0, pondere: 0,
     brokers: [{ broker: 'Trading 212', symbol: k, qty: 0, valueRON: 0, costRON: 0 }], moneda: monedaOf(k), tema: themeOf(k), etf: ETFS.includes(k), virtual: true }));
   return [...list, ...virt];
 }
@@ -401,7 +408,7 @@ export function combine(positions) {
 // Obligațiunile (EUNA), dacă le ai sau le-ai ales, iau din ținta ETF o parte după orizont: 10% de la 7 ani în sus,
 // apoi câte 10 puncte în plus pentru fiecare an sub 7 (5 ani → 20%, 3 ani → 40%), fără să depășească ținta ETF.
 export const tintaObligatiuni = profil => Math.min(profil.tintaETF, Math.max(10, 10 * (7 - profil.orizontAni)));
-export function tinte(list, profil = PROFIL, proprii = TINTE) {
+export function tinte(list, profil = PROFIL, proprii = profil.tinteProprii ?? TINTE) {
   const etf = list.filter(g => g.etf), act = list.filter(g => !g.etf);
   const out = {};
   const obl = etf.filter(g => ETF_CATALOG[g.symbol]?.rol === 'obligatiuni'), nuc = etf.filter(g => !obl.includes(g));
@@ -409,10 +416,11 @@ export function tinte(list, profil = PROFIL, proprii = TINTE) {
   nuc.forEach(g => out[g.symbol] = (profil.tintaETF - tObl) / nuc.length);
   obl.forEach(g => out[g.symbol] = tObl / obl.length);
   const sat = 100 - profil.tintaETF;
-  const fixe = act.filter(g => proprii[g.symbol] != null);
+  const areTinta = g => Object.hasOwn(proprii, g.symbol) && proprii[g.symbol] != null;
+  const fixe = act.filter(areTinta);
   const fixePct = fixe.map(g=>Math.min(profil.maxActiune, Math.max(0,proprii[g.symbol]))), sumaFixe = fixePct.reduce((a,b)=>a+b,0);
   const factor = sumaFixe > sat ? sat/sumaFixe : 1, rest = Math.max(0, sat-sumaFixe);
-  const libere = act.filter(g => proprii[g.symbol] == null);
+  const libere = act.filter(g => !areTinta(g));
   fixe.forEach((g,i) => out[g.symbol] = fixePct[i]*factor);
   libere.forEach(g => out[g.symbol] = Math.min(Math.max(rest, 0) / (libere.length || 1), profil.maxActiune));
   return out;
@@ -440,6 +448,46 @@ export function bugetLunar(snap, luna, buget) {
     o.tip==='cumparare' && o.data?.startsWith(luna+'-') && Number.isFinite(o.lei) && o.lei>0 ? a+o.lei : a,0);
   const investit = Math.round(lei*100)/100, ramas = Math.max(0,Math.round((buget-investit)*100)/100);
   return {investit, ramas, estimat:masurat?.estimat ?? investit>0};
+}
+
+export function luniRitm(curenta) {
+  const [an, luna] = curenta.split('-').map(Number);
+  return Array.from({length:12}, (_,i)=>new Date(Date.UTC(an,luna-12+i,1)).toISOString().slice(0,7));
+}
+
+// Alegem o sursă pe broker și lună. Detecțiile și execuțiile pot descrie aceeași cumpărare.
+export function istoricRitmInvestitii({azi, bugete = {}, executiiT212 = [], completT212 = false,
+  loturiEtoro = [], operatiuni = [], etoroConfigurat = false, t212Configurat = false}) {
+  const curenta = azi.slice(0,7), rotund = x=>Math.round(x*100)/100;
+  const citeste = (lista, luna)=>lista.filter(x=>x.data?.slice(0,7)===luna && x.data<=azi);
+  const valide = lista=>lista.filter(x=>Number.isFinite(x.lei) && x.lei>0);
+  const suma = lista=>lista.reduce((a,x)=>a+x.lei,0);
+  const detectate = valide(operatiuni.filter(x=>x.tip==='cumparare'));
+  return luniRitm(curenta).map(luna=>{
+    const ops = citeste(detectate,luna), exec = citeste(executiiT212,luna);
+    const t212 = valide(exec), etoro = valide(citeste(loturiEtoro,luna));
+    const complet = completT212 && t212.length===exec.length;
+    const randuri = new Map();
+    const aduna = (broker, lista, estimat)=>{
+      for (const x of lista) {
+        const symbol = x.symbol || 'Simbol indisponibil';
+        const k = broker+'|'+symbol, r = randuri.get(k) || {broker,symbol,lei:0,estimat};
+        r.lei += x.lei; randuri.set(k,r);
+      }
+    };
+    const dt = ops.filter(x=>x.broker==='Trading 212'), de = ops.filter(x=>x.broker==='eToro');
+    const tConfirmate = complet || suma(t212)>=suma(dt);
+    // Loturile eToro descriu pozițiile deschise în prezent. Istoricul vechi folosește detecțiile păstrate.
+    const eLoturi = luna===curenta && suma(etoro)>=suma(de);
+    aduna('Trading 212',tConfirmate?t212:dt,!tConfirmate);
+    aduna('eToro',eLoturi?etoro:de,true);
+    const detalii = [...randuri.values()].map(x=>({...x,lei:rotund(x.lei)})).sort((a,b)=>b.lei-a.lei);
+    const estimat = detalii.some(x=>x.estimat) || (!complet && (t212Configurat || exec.length>0)) || etoroConfigurat;
+    // Zero cere acoperire; o lună fără observații într-un istoric parțial rămâne necunoscută.
+    const investit = detalii.length ? rotund(suma([...randuri.values()])) : complet && !estimat ? 0 : null;
+    const buget = Number.isFinite(bugete[luna]) && bugete[luna]>0 ? bugete[luna] : null;
+    return {luna,buget,investit,estimat,detalii};
+  });
 }
 
 // Valoarea comparabilă se bazează pe aceleași unități deținute la evaluare.

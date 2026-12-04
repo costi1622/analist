@@ -1130,10 +1130,7 @@ svg.tri{width:.72em;height:.72em;fill:currentColor;flex:none}.mot .pct{display:i
 .nout-dz>summary .ico{width:18px;height:18px;stroke:var(--mut);transition:transform .2s}.nout-dz[open]>summary .ico{transform:rotate(90deg)}
 .nout-dz[open]>summary{margin-bottom:8px}
 /* ===================== v0.56: idei noi în stilul cardului de pe Acasă ===================== */
-/* 4) galaxia ta, estompată, în spatele cifrei mari */
-.hcard .hgal{position:absolute;right:0;top:-8px;width:260px;height:208px;opacity:.36;pointer-events:none;z-index:0}
-.hcard>*:not(.hgal){position:relative;z-index:1}
-:root[data-theme="light"] .hcard .hgal{opacity:.22}
+.hcard>*{position:relative;z-index:1}
 /* 1) fișa acțiunii: cardul erou cu prețul, graficul și cifrele */
 .fisa .ferou{margin-top:16px;padding:16px 16px 12px}
 .ferou .fgraf .seg{margin:12px 0}.ferou .fgraf .chart{margin:0 -8px}
@@ -1224,10 +1221,6 @@ svg.tri{width:.72em;height:.72em;fill:currentColor;flex:none}.mot .pct{display:i
 .cautf{min-height:60vh}
 
 /* ===== v0.58: calculator și claritate ===== */
-/* galaxia mică din cartonașul de pe Acasă: soarele pulsează ușor, planetele se mișcă (SMIL, în SVG) */
-.hgal.viu .hsoare{transform-origin:150px 120px;transform-box:view-box;animation:hsoare 5s ease-in-out infinite}
-@keyframes hsoare{50%{transform:scale(1.14)}}
-@media (prefers-reduced-motion: reduce){.hgal.viu .hsoare{animation:none}}
 /* bonul: linia punctată merge dintr-o margine în alta; fără cercurile care arătau ca niște găuri negre pe fundalul cu gradient */
 .card.bon .kvp::before,.card.bon .kvp::after{display:none}
 .card.bon .kvp{margin-left:-16px;margin-right:-16px;padding-left:16px;padding-right:16px}
@@ -1238,7 +1231,6 @@ svg.tri{width:.72em;height:.72em;fill:currentColor;flex:none}.mot .pct{display:i
   .turb{left:calc(var(--side) + 24px + max(0px,(100vw - var(--side) - 1320px) / 2))}
   #v.pan1{--mw:984px}
   header .lv{--lvs:40px}
-  .hcard .hgal{width:380px;height:304px;top:-24px;right:24px;opacity:.5}
   .gx canvas{height:560px}
   nav{left:calc(16px + max(0px,(100vw - var(--side) - 1320px) / 2))}
   #v.pan1:has(.gx){--mw:1264px}
@@ -1273,11 +1265,6 @@ svg.tri{width:.72em;height:.72em;fill:currentColor;flex:none}.mot .pct{display:i
 @media (prefers-reduced-motion: reduce){.lockbg *,.lklogo,.lklogo::before{animation:none!important}}
 html.fx-redus .lockbg *,html.fx-redus .lklogo,html.fx-redus .lklogo::before{animation:none!important}
 
-/* galaxia mică, redesenată: se vede mai clar, dar rămâne în spatele textului */
-.hcard .hgal{opacity:.5;top:-28px;right:-16px}.hgal .hst{fill:var(--ink)}
-:root[data-theme="light"] .hcard .hgal{opacity:.5}
-@media (prefers-color-scheme: light){:root:not([data-theme="dark"]) .hcard .hgal{opacity:.5}}
-@media (min-width:1100px){.hcard .hgal{width:320px;height:256px;top:-36px;right:72px;opacity:.9}}
 
 /* gradientul liniei „tu” din grafice */
 :root{--lg1:#8b6cff;--lg2:#5b7cff;--lg3:#2fd4c6}
@@ -1541,7 +1528,6 @@ html.inchis #v{max-width:1140px;width:100%;margin-inline:auto}
 .cel-home>.todo{padding:24px;border-left:3px solid var(--k);min-height:175px}
 .cel-total-label{margin-top:14px}
 .cel-home .hero.big{font-size:clamp(2.1rem,4vw,4rem);line-height:1.08}
-.cel-home .hgal{opacity:.25}
 .cel-home .erou{background:linear-gradient(90deg,#10152fe8,#11163298),var(--cel-art) 50% 42%/cover!important}
 .card.cel-brief{position:relative;border-left:3px solid var(--orbit-etf);padding:clamp(16px,3vw,26px)}
 .cel-brief .rtit{font:500 clamp(1.25rem,2.5vw,1.9rem)/1.23 var(--display)}
@@ -1621,7 +1607,6 @@ html.inchis #cer::before{background:linear-gradient(100deg,#0b102347,#080b17c9),
 .cel-pagehead::after{content:"";position:absolute;inset:14px 21px 14px auto;width:76px;border-radius:50%;border:1px solid color-mix(in srgb,var(--accent-warm) 58%,transparent);transform:rotate(-22deg);pointer-events:none;opacity:.4}
 .cel-news::after{display:none}
 .cel-home .erou{background:linear-gradient(115deg,#101629f2,#111831bb),var(--cel-art) 50% 46%/cover!important}
-.cel-home .hgal{opacity:.15}
 .cel-home .kpi3>div{background:transparent!important;border:0!important;box-shadow:none}
 .cel-home .kpi3>div+div{border-inline-start:1px solid #aeb7d13b!important}
 .cel-home .todo h2{letter-spacing:-.025em}

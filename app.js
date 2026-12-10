@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.67.8';
+const APP_VER = '0.67.9';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -26,7 +26,7 @@ const ORD = {uita:0,cumpara:1,reducere:2,las:3};
 const SEM = {cumpara:'Cumpără luna asta', reducere:'La reducere', las:'Las-o', uita:'Verifică poziția'};
 const SEMC = {cumpara:'--adauga', reducere:'--opor', las:'--pastreaza', uita:'--verifica'};
 const sumaPlan = () => P().contributieTipica;
-const inPlan = sym => (SNAP?.planuri?.[sumaPlan()]||[]).find(l=>l.symbol===sym);
+const inPlan = sym => SNAP && planDateComplete() ? progresPlanLunar().ramas.find(l=>l.symbol===sym) : undefined;
 // v0.45: „Verifică poziția” avea trei motive diferite sub aceeași etichetă roșie. Acum eticheta spune motivul:
 // „Peste plafon” (ocupă mult peste plafon: nu mai cumperi), „Scade cu sectorul” (sub nivelul de alertă, dar cât sectorul),
 // „Verifică poziția” (problema pare a companiei). Logica rămâne aceeași (sem = 'uita' pentru toate trei).
@@ -351,8 +351,8 @@ aplicaTema();
 // ===== Glosar: explicații scurte pentru termeni și semnale =====
 const GLOS = {
   harta:['Harta zilei','Fiecare dreptunghi e o poziție. Mărimea arată cât din portofoliu ocupă, culoarea arată mișcarea zilei: verde crește, roșu scade, gri stă pe loc (sub 0,3%). Cu cât culoarea e mai intensă, cu atât mișcarea e mai mare. Atinge un dreptunghi ca să deschizi acțiunea.'],
-  orbita:['Galaxia ta','Portofoliul tău ca un sistem solar, în mijlocul unei galaxii. Soarele e ETF-ul de bază: crește odată cu ponderea ETF-urilor și ajunge la cercul punctat când atingi ținta (cercul devine verde). Orbitele sunt sectoarele; o orbită roșie înseamnă că sectorul a trecut de plafonul tău. Planetele sunt acțiunile, fiecare cu numele ei: suprafața planetei e proporțională cu banii din ea, deci când investești într-o acțiune, planeta ei crește. Un inel înseamnă că acțiunea trece de plafonul pe acțiune. Fiecare sector are o familie de planete (giganți gazoși, planete ca Saturn, Neptun, Pământul sau Marte), iar în sector fiecare acțiune arată altfel. Lunile sunt dividendele: câte una pentru fiecare plată pe an (luna aurie: plată luna asta sau luna viitoare). O acțiune cumpărată de curând, care încă nu ți-a plătit, primește lunile estimate după bursă (SUA: 4 pe an, Europa: 1). Companiile care nu plătesc dividende (de exemplu AMD sau Take-Two) n-au luni. RSI-ul îl vezi când atingi planeta, în rândul de sub galaxie; pe planetă apare o aură doar la extreme: portocalie peste 70 (a urcat repede), albastră sub 30 (a scăzut repede). Aura roșie care pulsează înseamnă că prețul e sub nivelul de alertă. În ziua în care investești, stele căzătoare zboară spre ce ai cumpărat. Glisează lateral ca s-o rotești. Cu mouse-ul poți schimba și înclinarea. Atinge o planetă sau simbolul ei pentru detalii, apoi încă o dată pentru fișă. „Ultimul an” arată cum s-au schimbat mărimile în ultimele 12 luni. Galaxia din spate e doar decor.','O acțiune cu 25% din portofoliu e o planetă mare, cu inel; una cu 2% e o planetă mică. Dacă pui încă o dată banii din ea, suprafața i se dublează.','pondere tema rsi dividende'],
-  proiectie:['Unde poți ajunge','Scenariile folosesc randamente anuale ipotetice de 3%, 6% și 9%, în lei nominali. Linia punctată adună capitalul de pornire și contribuțiile lunare, la randament zero. Inflația, taxele și comisioanele pot reduce rezultatul.'],
+  orbita:['Galaxia ta','Portofoliul tău ca un sistem solar, în mijlocul unei galaxii. Soarele e ETF-ul de bază: crește odată cu ponderea ETF-urilor și ajunge la cercul punctat când atingi ținta (cercul devine verde). Orbitele sunt sectoarele; o orbită roșie înseamnă că sectorul a trecut de plafonul tău. Planetele sunt acțiunile, fiecare cu numele ei: suprafața planetei e proporțională cu banii din ea, deci când investești într-o acțiune, planeta ei crește. Un inel înseamnă că acțiunea trece de plafonul pe acțiune. Fiecare sector are o familie de planete (giganți gazoși, planete ca Saturn, Neptun, Pământul sau Marte), iar în sector fiecare acțiune arată altfel. Lunile sunt dividendele: câte una pentru fiecare plată pe an (luna aurie: plată luna asta sau luna viitoare). O acțiune cumpărată de curând, care încă nu ți-a plătit, primește lunile estimate după bursă (SUA: 4 pe an, Europa: 1). Companiile care nu plătesc dividende (de exemplu AMD sau Take-Two) n-au luni. RSI-ul îl vezi când atingi planeta, în rândul de sub galaxie; pe planetă apare o aură doar la extreme: portocalie peste 70 (a urcat repede), albastră sub 30 (a scăzut repede). Aura roșie care pulsează înseamnă că prețul e sub nivelul de alertă. O stea căzătoare marchează o creștere de poziție detectată în cont. Glisează lateral ca s-o rotești. Cu mouse-ul poți schimba și înclinarea. Atinge o planetă sau simbolul ei pentru detalii, apoi încă o dată pentru fișă. „Concentrare” evidențiază pozițiile și sectoarele peste plafoane. Galaxia din spate este ilustrația hărții.','O acțiune cu 25% din portofoliu e o planetă mare, cu inel; una cu 2% e o planetă mică. Dacă pui încă o dată banii din ea, suprafața i se dublează.','pondere tema rsi dividende'],
+  proiectie:['Unde poți ajunge','Compari randamente anuale ipotetice de 3%, 6% și 9%, în lei nominali. 6% este mijlocul intervalului ales. Evoluția recentă a portofoliului nu schimbă automat ipoteza pe termen lung. Linia punctată arată capitalul de pornire și contribuțiile, la 0%.'],
   agitatie:['Cât de mult se mișcă portofoliul','Agitația (volatilitatea) arată cât urcă și coboară valoarea într-un an obișnuit, calculată din prețurile ultimelor până la 12 luni, cu ponderile de azi. VWCE e reperul. Cea mai mare scădere e de la un vârf la minimul de după. O lună proastă apare cam o dată la 20 de luni. Testele de stres arată cât ai pierde în scenarii plauzibile. Scăderile de felul ăsta sunt normale pe termen lung. Întrebarea e dacă le-ai privi liniștit, fără să vinzi.'],
   castigAcum:['Câștig pe poziții','Cât au câștigat sau pierdut, în lei, pozițiile pe care le ai acum: valoarea de azi minus cât ai plătit pe ele. La eToro, ce ai plătit în dolari e socotit cu cursul BNR din ziua fiecărei cumpărări, deci intră și câștigul sau pierderea din curs. Nu intră dividendele încasate și câștigurile din ce ai vândut: pe acelea le vezi în Analiză → Randamentul tău, care le socotește pe toate.'],
   castigPoz:['De unde vine câștigul','Câștigul sau pierderea în lei a fiecărei poziții, de când o ai. Așa vezi care alegeri au contat cu adevărat, nu doar procentual: 50% pe o poziție mică poate valora mai puțin decât 10% pe una mare.'],
@@ -363,7 +363,7 @@ const GLOS = {
   dividende:['Dividendele','Partea din profit pe care unele companii o plătesc acționarilor, de obicei trimestrial. Estimarea anuală vine din randamentul anunțat al fiecărei acțiuni. VWCE nu plătește dividende: le reinvestește singur, deci câștigul apare în prețul lui. La brokerii străini, dividendele se declară în Declarația Unică; impozitul reținut în SUA se scade din cel datorat în România.'],
   ter:['TER: costul anual al ETF-ului','Total Expense Ratio: cât la sută pe an ia administratorul fondului. Nu-l plătești separat: se scade zilnic, puțin câte puțin, din prețul ETF-ului. VWCE are 0,14% pe an: la 10.000 de lei, 14 lei pe an.'],
   etfrec:['Ideile noi de investit','Două liste: ETF-uri potrivite cu ce ai deja și acțiuni mari din sectoarele care îți lipsesc. La fiecare vezi de ce apare, argumentele pro și contra și cât ai pune. „Da” o pune în planul lunar și în jurnal, „Nu” o ascunde. Le poți anula oricând. Nu e consultanță financiară: decizia e a ta.'],
-  portofoliu:['Poziții eligibile pentru alocare','Pentru fiecare acțiune pe care o ai: dacă poate primi bani noi luna asta și, dacă nu, de ce. Motivele posibile: are deja cât îi revine din ținta ta, sectorul ei e prea mare în portofoliu, a urcat foarte repede (RSI peste 70) sau urmează rezultatele trimestriale.'],
+  portofoliu:['Poziții eligibile pentru alocare','Vezi acțiunile care au primit efectiv o tranșă în planul lunii și motivul pentru celelalte. Disponibilul la broker se verifică separat de buget, semnale și plafoane.'],
   isin:['ISIN','Codul unic al unui titlu, același în toată lumea (de exemplu IE00BK5BQT80 pentru VWCE). Simbolul diferă de la bursă la bursă, ISIN-ul nu: caută după el în aplicația brokerului.'],
   ucits:['UCITS','Regulile europene pentru fonduri. Un ETF UCITS e reglementat în UE, se poate cumpăra de la brokerii europeni și are protecții pentru investitori. ETF-urile americane (de exemplu VOO) de obicei nu sunt disponibile pentru români.'],
   acc:['Acumulare (Acc)','ETF-ul își reinvestește singur dividendele primite de la companii. Nu primești bani în cont și nu ai dividende de declarat: câștigul apare în preț și se impozitează doar când vinzi.'],
@@ -541,9 +541,10 @@ function aplicaProfil(u){
   }
   for (const p of list) { try { Object.assign(p, M.evalueaza(p, {ind:p.ind, rec:p.rec, fund:p.fund, rezultate:p.rezultate, ref3l:p.ref3l, refNume:p.refNume}, SNAP.teme, azi, pr)); } catch(e) { if (!p.virtual) throw e; p.semnal = 'adauga'; } }
   SNAP.virtuale = list.filter(p => p.virtual);
-  const {ramas} = M.bugetLunar(SNAP,LUNA(),pr.contributieTipica);
+  const {ramas} = sumaLuniiVerificata(pr.contributieTipica);
   const admis = planDateComplete();
-  SNAP.planuri = { [pr.contributieTipica]: admis ? M.planLunar(list,SNAP.totalRON,ramas,pr).map(l=>M.planExact(l,list,SNAP.fx)) : [] };
+  SNAP.planuri = { [pr.contributieTipica]: admis && ramas!==null
+    ? M.planLunar(list,SNAP.totalRON,ramas,pr).map(l=>M.planExact(l,list,SNAP.fx)) : [] };
   SNAP.avertizari = M.avertizariPortofoliu({list: SNAP.pozitii, teme:SNAP.teme, total:SNAP.totalRON}, pr);
   SNAP.profil = pr;
 }
@@ -1940,12 +1941,12 @@ function montaGrafice(){
       else if (rs) for (let j=0;j<RS;j++) { const f=j/(RS-1)*(n-1), a=Math.floor(f), b=Math.min(a+1,n-1), v=se.v[a]+(se.v[b]-se.v[a])*(f-a); d+=(j?'L':'M')+(pl+(W-pl-pr)*j/(RS-1)).toFixed(1)+' '+Y(v).toFixed(1); }
       else se.v.forEach((v,i)=>{ if(v==null){on=false;return;} d+=(on?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1); on=true; });
       // linia ta are gradientul aplicației (violet → albastru → turcoaz), la fel în toate graficele
-      const gr = k===0 && !se.dash && (se.color==='--tu' || se.color==='--s1'), st = gr ? `url(#${id}L)` : `var(${se.color})`;
+      const gr = !o.egal && k===0 && !se.dash && (se.color==='--tu' || se.color==='--s1'), st = gr ? `url(#${id}L)` : `var(${se.color})`;
       if (k===0 && o.area) s+=`<path d="${d}L${X(n-1)} ${H-pb}L${X(0)} ${H-pb}Z" fill="url(#${id}g0)"/>`;
-      if (k===0 && !se.dash) s+=`<path d="${d}" class="ln glow" pathLength="1" stroke="${st}"/>`; // strălucire fără filtru (filtrele se redesenează la fiecare atingere)
-      s+=`<path d="${d}" fill="none" ${se.dash?'stroke-dasharray="4 4"':`class="ln ln${k}" pathLength="1"`} stroke="${st}" stroke-width="${se.w||2}" stroke-linejoin="round" stroke-linecap="round"/>`;
+      if (!o.egal && k===0 && !se.dash) s+=`<path d="${d}" class="ln glow" pathLength="1" stroke="${st}"/>`; // strălucire fără filtru (filtrele se redesenează la fiecare atingere)
+      s+=`<path d="${d}" fill="none" ${o.egal?`data-serie="${k}"`:''} ${se.dash?'stroke-dasharray="4 4"':`class="ln ln${k}" pathLength="1"`} stroke="${st}" stroke-width="${se.w||2}" stroke-linejoin="round" stroke-linecap="round"/>`;
     });
-    o.series.forEach((se,k)=>{ const li=se.v.length-1, cc = (se.color==='--tu'||se.color==='--s1') ? '--lg3' : se.color; if(se.v[li]!=null&&k===0) s+=`<circle class="cap" cx="${X(li)}" cy="${Y(se.v[li])}" r="9" fill="var(${cc})" opacity=".18"/><circle cx="${X(li)}" cy="${Y(se.v[li])}" r="6" fill="none" stroke="var(${cc})" stroke-width="1" opacity=".5"/><circle cx="${X(li)}" cy="${Y(se.v[li])}" r="3.6" fill="var(${cc})" stroke="var(--panel)" stroke-width="1.6"/>`; });
+    o.series.forEach((se,k)=>{ const li=se.v.length-1, cc = (se.color==='--tu'||se.color==='--s1') ? '--lg3' : se.color; if(!o.egal&&se.v[li]!=null&&k===0) s+=`<circle class="cap" cx="${X(li)}" cy="${Y(se.v[li])}" r="9" fill="var(${cc})" opacity=".18"/><circle cx="${X(li)}" cy="${Y(se.v[li])}" r="6" fill="none" stroke="var(${cc})" stroke-width="1" opacity=".5"/><circle cx="${X(li)}" cy="${Y(se.v[li])}" r="3.6" fill="var(${cc})" stroke="var(--panel)" stroke-width="1.6"/>`; });
     s+=`<line class="xh" y1="${pt}" y2="${H-pb}" stroke="var(--ink2)" stroke-width="1" opacity="0"/>${o.series.map((se,k)=>`<circle class="xd${k}" r="4.5" fill="var(${se.color})" stroke="var(--panel)" stroke-width="2" opacity="0"/>`).join('')}<rect x="0" y="0" width="${W}" height="${H}" fill="transparent" class="hit"/></svg>`;
     el.insertAdjacentHTML('beforeend', s);
     const svg=el.querySelector('svg'), ro=el.querySelector('.ro');
@@ -2013,10 +2014,34 @@ const investitLuna = (l=LUNA()) => M?.bugetLunar(SNAP,l,sumaPlan()).investit ??
 const lunaBifata = l => (S.luniFacute||[]).includes(l) || S.planFacut===l;
 const planDateComplete = () => !SNAP.demo && !SNAP.incomplet && !SNAP.paza?.global && !SNAP.pozitiiExcluse?.length
   && SNAP.verificare?.t212?.ok!==false;
+const sumaLuniiVerificata = buget => M?.bugetVerificat(SNAP,ziBucuresti(),buget,V?.totalExtras)
+  || {investit:null,ramas:null,dinExtras:false,surse:[]};
 function progresPlanLunar(plan = SNAP?.planuri?.[sumaPlan()] || []){
-  const buget = sumaPlan(), investit = investitLuna();
-  const {ramas,estimat} = M?.bugetLunar(SNAP,LUNA(),buget) || {ramas:Math.max(0,buget-investit),estimat:true};
-  return {confirmat:Math.min(investit,buget), investit, ramasSuma:ramas, complet:ramas===0 && buget>0, estimat, ramas:plan};
+  const buget = sumaPlan(), {investit,ramas,dinExtras,surse,data} = sumaLuniiVerificata(buget);
+  return {confirmat:investit ?? 0, investit, ramasSuma:ramas, complet:ramas===0 && buget>0, dinExtras, surse, data,
+    ramas:ramas===null ? [] : plan};
+}
+function extrasLunar(){
+  if (!V || doarCitire() || SNAP.demo) return;
+  const vechi = V.totalExtras?.data?.startsWith(LUNA()+'-') ? V.totalExtras.lei : null;
+  openSheet(`${capFoaie('scut','Total din extrase','Cumpărările lunii calendaristice')}
+    <p class="sub">Adună debitele în lei pentru cumpărările executate în conturile incluse, inclusiv pozițiile închise între timp. Exclude depunerile, vânzările și ordinele în așteptare. Folosește suma doar dacă extrasele confirmă totalul în lei.</p>
+    <label class="lbl" for="total-extras">Total verificat în lei, la zi</label>
+    <input id="total-extras" type="text" inputmode="decimal" value="${!S.privat&&vechi!=null?esc(String(vechi).replace('.',',')):''}" autocomplete="off">
+    <p class="sub">Totalul intră în planul de pe acest dispozitiv până se schimbă ziua sau apare o analiză mai nouă. Îl poți verifica din nou după alte cumpărări.</p>
+    <button class="btn" data-c="${A('salveazaExtrasLunar')}">Confirmă totalul</button>
+    ${V.totalExtras?`<button class="btn ghost" data-c="${A('salveazaExtrasLunar',true)}">Revino la datele brokerilor</button>`:''}`);
+}
+async function salveazaExtrasLunar(sterge = false){
+  if (!V || doarCitire() || SNAP.demo) return;
+  const brut = $('total-extras')?.value.trim() || '';
+  if (!sterge && !/^\d{1,9}(?:[.,]\d{1,2})?$/.test(brut)) { toast('Introdu suma în lei, cu cel mult două zecimale.'); return; }
+  const anterior = V.totalExtras;
+  if (sterge) delete V.totalExtras;
+  else V.totalExtras = {data:ziBucuresti(), lei:Number(brut.replace(',','.')), verificat:new Date().toISOString()};
+  try { await salveazaSeif(); }
+  catch { V.totalExtras = anterior; toast('Totalul nu s-a putut salva în seif.'); return; }
+  closeSheet(); aplicaProfil(); render();
 }
 const RITM_LUNI_SCURTE = ['Ian','Feb','Mar','Apr','Mai','Iun','Iul','Aug','Sep','Oct','Noi','Dec'];
 const ritmLunaNume = luna => {
@@ -2029,13 +2054,11 @@ function dateRitmAcasa(){
     : M.istoricRitmInvestitii({azi,operatiuni:SNAP.operatiuni||[]});
   const index = new Map(reconstituit.map(d=>[d.luna,d]));
   const luni = M.luniRitm(curenta).map(luna=>index.get(luna) || {luna,buget:null,investit:null,estimat:false,detalii:[]});
-  const ultima = luni.at(-1), masurat = SNAP.investitiiLunare?.luna===curenta && Number.isFinite(SNAP.investitiiLunare.lei);
-  const p = M.bugetLunar(SNAP,curenta,buget), estimat = p.estimat || !planDateComplete();
+  const ultima = luni.at(-1), exact = sumaLuniiVerificata(buget);
+  const p = M.bugetLunar(SNAP,curenta,buget);
+  const investit = exact.investit ?? (p.investit>0?p.investit:ultima.investit>0?ultima.investit:null);
   luni[luni.length-1] = {
-    ...ultima,buget,
-    investit: masurat ? (p.investit>0 || !estimat ? p.investit : null)
-      : p.investit>0 ? p.investit : ultima.investit,
-    estimat: masurat ? estimat : estimat || p.investit>0 || ultima.estimat
+    ...ultima,buget,investit,dinExtras:exact.dinExtras,estimat:exact.investit===null
   };
   return {curenta,luni};
 }
@@ -2048,12 +2071,13 @@ function centruRitm(d){
   const ramas = ritmRamas(d);
   return `<span>${ritmLunaNume(d.luna)}</span><strong class="num${suma.length>6?' lung':''}">${suma}</strong>
     <small>${d.investit==null?'Date indisponibile':d.buget?`din ${lei(d.buget,d.buget%1?2:0)}`:'lei investiți'}</small>
-    ${d.luna===LUNA() && ramas>0?`<small class="ritm-centru-ramas" aria-hidden="true">${lei(ramas,ramas%1?2:0)} rămași</small>`:''}`;
+    ${d.luna===LUNA() && !d.estimat && ramas>0?`<small class="ritm-centru-ramas" aria-hidden="true">${lei(ramas,ramas%1?2:0)} rămași</small>`:''}`;
 }
 function continutRitm(d,curenta){
   const ramas = ritmRamas(d);
   const actuala = d.luna===curenta;
   const stare = d.investit==null ? (actuala?'Date insuficiente':'Istoric indisponibil')
+    : actuala && d.estimat ? 'Buget rămas neconfirmat'
     : ramas==null ? 'Buget istoric indisponibil'
     : ramas===0 ? (d.estimat?'Buget acoperit · estimat':'Buget acoperit')
     : `${lei(ramas,ramas%1?2:0)} ${actuala?'rămași':'sub bugetul lunii'}`;
@@ -2061,6 +2085,7 @@ function continutRitm(d,curenta){
   const totalRanduri = Math.round(randuri.reduce((s,x)=>s+x.lei,0)*100)/100;
   const rand = x=>`<li><span><b>${esc(x.symbol)}</b><small>${esc(x.broker)}${x.estimat?' · estimat':''}</small></span><strong class="num">${lei(x.lei,x.lei%1?2:0)}</strong></li>`;
   const sursa = d.investit==null ? (actuala?'Analiza nu are încă suficiente date pentru luna curentă.':'Execuțiile lunii nu sunt disponibile.')
+    : d.dinExtras ? 'Total verificat din extrase'
     : d.estimat ? 'Total estimat din datele disponibile'
     : d.investit===0 ? 'Nicio cumpărare în istoricul citit' : 'Execuții confirmate la broker';
   return `<div class="ritm-linie-luna"><h3>${ritmLunaNume(d.luna)} ${d.luna.slice(0,4)}</h3>${actuala?'<span class="ritm-curenta">Luna curentă</span>':''}</div>
@@ -2173,8 +2198,8 @@ function ceFac(){
   const opz = intraValid() ? INTRA.pozitii.find(x=>x.oportunitate && !SNAP.pozitii.find(p=>p.symbol===x.symbol)?.oportunitate) : null;
   if (opz) return {k:'--opor', tag:'Oportunitate azi', titlu:`${opz.symbol} e mai ieftină azi`, text:opz.oportunitate+(!lunaFacuta()?' Verifică ce a rămas din planul lunii.':''), acts:[[`Vezi ${opz.symbol}`,['detaliu',opz.symbol]]]};
   const conf = (SNAP.operatiuniNoi||[]).filter(o=>o.tip==='cumparare');
-  if (conf.length) return {k:'--pos', tag:'Din cont', titlu:`Cumpărare confirmată: ${conf.map(o=>`${S.privat?'•••':nf(o.lei,0)+' '+de(o.lei)+'lei'} în ${o.symbol}`).join(', ')}`,
-    text:conf.map(o=>`${o.symbol}: ${nf(o.unitati,4)} unități${o.pret?` la aproximativ ${nf(o.pret)} ${o.moneda||''}`:''}, la ${o.broker}.`).join(' ')+' E notată în jurnal.', acts:[]};
+  if (conf.length) return {k:'--acc', tag:'Mișcare în cont', titlu:`Creștere de poziție detectată · ${[...new Set(conf.map(o=>o.symbol))].join(', ')}`,
+    text:conf.map(o=>`${o.symbol}: ${nf(o.unitati,4)} unități la ${o.broker}.`).join(' ')+' Planul afișează separat totalurile confirmate.', acts:[]};
   const {ramas} = progresPlanLunar(), suma = ramas.reduce((a,p)=>a+Math.round(p.suma*100),0)/100;
   if (!lunaBifata(LUNA()) && ramas.length) return {k:'--acc', tag:'Luna asta',
     titlu: `Rămas din plan: ${lei(suma,0)}`,
@@ -2613,7 +2638,7 @@ const avatar = (p, m) => { const l=sigla(p), t=esc(p.symbol.replace(/\..*$/,'').
   // v0.54: fără siglă, avatarul arată iconița sectorului în culoarea lui (simbolul e oricum scris lângă)
   return l ? `<span class="av img${l4}${m?' '+m:''}" style="--c:${cl?cl.c:si.c}"><img src="${l}" alt="" loading="lazy" decoding="async" data-t="${t}" data-ico="${si.ico}" data-er="${A('avErr','$el')}"></span>` : `<span class="av sic2${m?' '+m:''}${p.virtual?' vt':''}" style="--c:${si.c}" role="img" aria-label="${t}">${ic(si.ico)}</span>`; };
 function inelLuna(){
-  const tinta = sumaPlan(), inv = investitLuna(), progres = progresPlanLunar(), facut = progres.complet || lunaBifata(LUNA());
+  const tinta = sumaPlan(), progres = progresPlanLunar(), inv = progres.investit, facut = progres.complet || lunaBifata(LUNA());
   const k = facut ? 1 : tinta>0 ? Math.min(progres.confirmat/tinta,1) : 0, n = serieLuni();
   const R=18, W=46, C=2*Math.PI*R, c=W/2;
   const ring = `<svg width="${W}" height="${W}" viewBox="0 0 ${W} ${W}" aria-hidden="true" style="flex:none"><circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="var(--panel2)" stroke-width="5"/>
@@ -2623,7 +2648,7 @@ function inelLuna(){
   const luna = LUNA(), prima = facut && S.orbitaLuna !== luna && SNAP?.generat;
   if (prima) { S.orbitaLuna = luna; save(); setTimeout(()=>{ try { navigator.vibrate?.([12,60,24]); } catch(e){} }, 900); }
   const txt = `<span class="hfoot-text"><b>${facut?'Ai investit luna asta':'De investit luna asta'}</b>
-      <span class="sub num">${progres.complet?`Confirmat din cont: ${lei(progres.confirmat,0)}`:facut?'Bifat manual':inv>0?`Investit în cont: ${lei(inv,0)}`:`Planul lunii: ${lei(tinta,0)}`}${n>1?` · <b class="ink2">${n} ${de(n)}luni la rând</b>`:''}</span></span>`;
+      <span class="sub num">${inv!==null?`${progres.dinExtras?'Verificat din extrase':'Confirmat de broker'} · ${lei(inv)}`:facut?'Bifat manual':`Planul lunii: ${lei(tinta,0)}`}${n>1?` · <b class="ink2">${n} ${de(n)}luni la rând</b>`:''}</span></span>`;
   return `<div class="card inel ${prima||STAMPILA?'prima':''}" style="display:flex;align-items:center;gap:16px;padding:12px 16px">${ring}${txt}</div>`;
 }
 const TODO_IC = {'--opor':'stea','--verifica':'alerta','--pos':'scut','--acc':'portofel','--asteapta':'calendar'};
@@ -2871,8 +2896,8 @@ function editeaza(o){ ED = {...(ED||profilUser()), ...o}; ED.suma = Math.min(Mat
 let PROF_DESCHIS = false;
 function profDeschide(){ PROF_DESCHIS = true; vib(); render(); requestAnimationFrame(()=>{ const input=$('psuma'); input?.focus({preventScroll:true}); input?.scrollIntoView({block:'center',behavior:miscareRedusa()?'auto':'smooth'}); }); }
 function vPlan(){
-  const pr = P(), u = profilUser(), e = ED || u, s = pr.contributieTipica, plan = SNAP.planuri?.[s] || [];
-  const dateComplete = planDateComplete();
+  const pr = P(), u = profilUser(), e = ED || u, s = pr.contributieTipica;
+  const dateComplete = planDateComplete(), progres = progresPlanLunar(), plan = dateComplete ? progres.ramas : [];
   const etf = SNAP.pozitii.filter(p=>p.etf).reduce((a,p)=>a+p.valueRON,0), etfP = SNAP.totalRON>0 ? etf/SNAP.totalRON*100 : 0;
   const luni = M ? M.luniPanaLaTinta(etf, SNAP.totalRON, pr, s) : null;
   let h = '';
@@ -2902,10 +2927,10 @@ function vPlan(){
     ${ED?`<div class="acts" style="display:flex;gap:8px;margin-top:16px"><button class="btn" style="flex:1" data-c="${A('salveazaProfil')}">Salvează</button><button class="btn ghost" style="flex:1" data-c="${A('renuntaProfil')}">Renunță</button></div>`:''}
   </div>`;
   if (pr.orizontAni < 3) prof += `<div class="al err">Pentru bani de care ai nevoie în mai puțin de 3 ani, acțiunile sunt riscante. Analistul nu te oprește, dar varianta prudentă e să muți treptat suma necesară în titluri de stat sau într-un depozit.</div>`;
-  const confirmat = progresPlanLunar(plan).complet, bifatManual = lunaBifata(LUNA()) && !confirmat;
+  const confirmat = progres.complet, bifatManual = lunaBifata(LUNA()) && !confirmat;
   // Ce cumperi
   h += `${misiuneLuna(plan, s, dateComplete)}
-  ${SNAP.cashNeinvestit?.lei>=20?`<div class="al" style="margin:0 0 12px">Ai deja bani neinvestiți în ${esc(SNAP.cashNeinvestit.broker)}: ${S.privat?'•••':nf(SNAP.cashNeinvestit.lei)} lei.</div>`:''}
+  ${SNAP.disponibilPlan?.lei>=20?`<div class="al" style="margin:0 0 12px">Disponibil raportat de ${esc(SNAP.disponibilPlan.broker)} · ${lei(SNAP.disponibilPlan.lei)} · ${esc(cand(SNAP.disponibilPlan.la))}</div>`:''}
   <div class="sec cel-purchases"><h2>Cumpărări propuse</h2></div><div class="bonuri">${plan.length?plan.map((l,k)=>`<div class="card bon ${bifatManual?'stampilat':''}" style="animation:rise .3s ${k*60}ms both;--k:${bonCuloare(l)}">
     <div class="row bonsus"><span class="bonpl" aria-hidden="true">${ic(sectorInfo(bonPoz(l)?.tema||(bonPoz(l)?.etf?'ETF':'')).ico)}</span><div class="bonid"><div style="font-size:var(--t4);font-weight:800">${esc(l.symbol)}${SNAP.virtuale?.some(v=>v.symbol===l.symbol)?' <span class="eti">ETF nou, ales de tine</span>':''}</div><div class="sub">la ${esc(l.broker)}</div></div><div class="hero num" style="font-size:var(--t5)">${nf(l.suma,0)}<small>lei</small>${bifatManual?`<span class="stampila ${STAMPILA?'nou':''}" style="--d:${k*120}ms">Plan bifat</span>`:''}</div></div>
     <div class="bonec">${ecusonSector(bonPoz(l), 1)}</div>
@@ -2915,7 +2940,8 @@ function vPlan(){
       ${l.comision?`<div class="bf"><small>Comision valutar</small><b>≈ ${nf(l.comision)} lei</b><i>0,15%</i></div>`:''}
       <div class="bf lat"><small>Pondere după cumpărare</small>${bonPondere(l)}</div></div>
     ${l.orar?`<div class="sub" style="margin-top:8px">De ce atunci: ${esc(l.orar.motiv)}.</div>`:''}
-    ${l.nota?`<div class="al" style="margin:8px 0 0">${esc(l.nota)}</div>`:''}</div>`).join(''):`<div class="card sub">${!dateComplete?'Propunerile reapar după verificarea datelor.':confirmat?'Bugetul lunii a fost folosit.':'Nicio poziție eligibilă pentru suma rămasă.'}</div>`}</div>
+    <div class="sub" style="margin-top:8px">${esc(textAcoperire(l,plan))}</div>
+    ${l.nota?`<div class="al" style="margin:8px 0 0">${esc(l.nota)}</div>`:''}</div>`).join(''):`<div class="card sub">${!dateComplete?'Propunerile reapar după verificarea datelor.':progres.ramasSuma===null?'Confirmă cumpărările lunii pentru a calcula bugetul rămas.':confirmat?'Bugetul lunii a fost folosit.':'Nicio poziție eligibilă pentru suma rămasă.'}</div>`}</div>
   ${!ED?`${butoaneBrokeri()}${plan.length && !confirmat && !bifatManual?`<button class="btn" style="margin-top:12px" data-c="${A('planFacut')}">${ic('portofel')}Am cumpărat</button><div class="sub" style="margin-top:8px">Apasă după ce ai terminat cumpărările din plan. Le confirmăm după ce apar în cont.</div>`:''}`:''}
   <div class="sub" style="margin:12px 2px 0">${s<100?`Cu ${s} ${de(s)}lei, planul face o singură cumpărare: comisionul și fracțiunile de acțiune ar mânca din sume mai mici. `:''}Planul ține cont de ținte, plafoane, rezultatele trimestriale și acțiunile care au urcat prea repede. Nu presupune vânzări, deci nici impozit.</div>`;
   h += (ED || PROF_DESCHIS) ? prof : `<div class="sec"><h2>Profilul tău</h2></div><button class="card profr" data-c="${A('profDeschide')}"><span class="tx"><b class="num">${e.suma} lei pe lună · ${pr.orizontAni} ${de(pr.orizontAni)}${pr.orizontAni===1?'an':'ani'}</b><small class="num">${pr.tintaETF}% în ETF global · maxim ${pr.maxActiune}% pe acțiune · ${pr.maxTema}% pe sector</small></span><span class="profm">Modifică</span></button>${pr.orizontAni < 3 ? prof.slice(prof.indexOf('<div class="al err">')) : ''}`;
@@ -2969,12 +2995,11 @@ function animaInelPlan(root, inainte){
   }
 }
 function misiuneLuna(plan, s, dateComplete = true){
-  const {complet:conf,investit:inv,ramasSuma,estimat} = progresPlanLunar(plan), facut = conf || lunaBifata(LUNA());
+  const {complet:conf,investit:inv,ramasSuma,dinExtras,surse,data} = progresPlanLunar(plan), facut = conf || lunaBifata(LUNA());
   const alocat = plan.reduce((a,l)=>a+l.suma,0), tot = ramasSuma || s, n = plan.length;
   const R = 62, C = 2*Math.PI*R, gol = n > 1 ? 5 : 0; let off = 0;
   const seg = plan.map((l,k)=>{ const len = Math.max(2, l.suma/tot*C - gol), d = `<circle class="pms" data-orbita="${esc(l.symbol)}" cx="90" cy="90" r="${R}" fill="none" stroke="${culoareInel(l)}" stroke-width="13" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)} ${(C-len).toFixed(1)}" stroke-dashoffset="${(-off).toFixed(1)}" style="--d:${k*140}ms;--l:${len.toFixed(1)};--c:${C.toFixed(1)}"/>`; off += l.suma/tot*C; return d; }).join('');
-  const cash = SNAP.cashNeinvestit?.lei || 0, acelasiBroker = n>0 && plan.every(l=>l.broker===SNAP.cashNeinvestit?.broker);
-  const p1 = facut || (acelasiBroker && cash>=alocat), p2 = facut, p3 = conf;
+  const p1 = facut || (n>0 && plan.every(l=>M?.acoperireAlocare(l,plan,SNAP.disponibilPlan)==='acoperita')), p2 = facut, p3 = conf;
   const pas = (ok, cur, t, sub) => `<li class="${ok?'ok':cur?'cur':''}"><i>${ok?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>':''}</i><div><b>${t}</b><small>${sub}</small></div></li>`;
   const luna = LUNI_RO[+LUNA().slice(5)-1];
   return `<div class="card pmis ${facut?'gata':''} ${STAMPILA?'acum':''}" aria-labelledby="planul-lunii">
@@ -2983,9 +3008,12 @@ function misiuneLuna(plan, s, dateComplete = true){
     <div class="pmg"><svg viewBox="0 0 180 180" aria-hidden="true"><circle cx="90" cy="90" r="82" fill="none" class="pmo"/><circle cx="90" cy="90" r="${R}" fill="none" class="pmb" stroke-width="13"/><g transform="rotate(-90 90 90)">${seg}</g><g class="pmpl"><circle cx="90" cy="8" r="4.5"/></g></svg>
       <div class="pmc" aria-live="polite"><div data-plan-total><b class="num">${S.privat?'•••':nf(alocat,0)}</b><small>lei propuși</small></div><div data-plan-selectie hidden><b class="num"></b><small></small></div></div></div>
     <div class="pmt"><h2 class="pmtit">Alocarea propusă</h2>
-      <dl class="pm-buget num">${[['Buget',s],['Rămas',ramasSuma],['Propus',alocat],['Nealocat',Math.max(0,ramasSuma-alocat)]].map(([et,suma])=>`<div><dt>${et}</dt><dd>${lei(suma)}</dd></div>`).join('')}</dl>
-      ${inv>0?`<div class="pm-actual"><span>${ic('scut')} Investit luna asta${estimat?' · estimat':''}</span><strong class="num">${lei(inv)}</strong></div>`:estimat?'<div class="sub">Cumpărările lunii nu sunt încă confirmate de toate sursele.</div>':''}
-      <div class="pmtit">${!dateComplete?'Alocare suspendată':conf?'Buget folosit':facut?'Bifat manual':n?`${n} ${n===1?'cumpărare':'cumpărări'}`:'Nicio propunere pentru bugetul rămas'}${serieLuni()>1?` <span class="pmser">${serieLuni()} luni la rând</span>`:''}</div>
+      <dl class="pm-buget num">${[['Buget',s],['Rămas',ramasSuma],['Propus',alocat],['Nealocat',ramasSuma===null?null:Math.max(0,ramasSuma-alocat)]].map(([et,suma])=>`<div><dt>${et}</dt><dd>${suma===null?'—':lei(suma)}</dd></div>`).join('')}</dl>
+      <div class="pm-actual"><span>${ic('scut')} Investit luna asta${inv!==null?` · ${dinExtras?'din extrase':'confirmat'}`:''}</span><strong class="num">${inv===null?'Total neconfirmat':lei(inv)}</strong></div>
+      ${!dinExtras && surse.length?`${data?`<div class="sub pm-explica">Ultima analiză · ${esc(dataRo(SNAP.generat||data))}</div>`:''}<ul class="pm-surse sub">${surse.map(f=>`<li><span>${esc(f.broker)}</span><strong class="num">${Number.isFinite(f.confirmatRON)?lei(f.confirmatRON):'Total în lei neconfirmat'}</strong></li>`).join('')}</ul>`:''}
+      ${inv===null?'<p class="sub pm-explica">Bugetul rămas se calculează când ai totalul cumpărărilor în lei. Istoricul incomplet și conversiile de curs pot lăsa o parte neconfirmată.</p>':''}
+      ${(inv===null||dinExtras)&&!ePCcitire()&&!SNAP.demo?`<button class="link pm-extras" data-c="${A('extrasLunar')}">${dinExtras?'Verifică din nou extrasele':'Verifică din extrase'} ›</button>`:''}
+      <div class="pmtit">${!dateComplete?'Alocare suspendată':conf?'Buget folosit':facut?'Bifat manual':ramasSuma===null?'Buget rămas de verificat':n?`${n} ${n===1?'cumpărare propusă':'cumpărări propuse'}`:'Nicio propunere pentru bugetul rămas'}</div>
       ${n?`<ol class="pmpas">${pas(p1, !p1, `Verifici disponibilul pentru ${lei(alocat)}`, 'în contul indicat pe bon')}${pas(p2, p1&&!p2, n===1?'Cumperi poziția':`Cumperi cele ${n} poziții`, 'verifică prețul și costurile la broker')}${pas(p3, p2&&!p3, 'Confirmare din cont', p3?'bugetul a fost folosit':inv>0?`${lei(inv)} înregistrați luna asta`:'în așteptarea cumpărărilor')}</ol>`:''}</div>
     ${n?`<div class="pmleg num"><h3>Distribuția bugetului</h3>${plan.map(l=>`<button type="button" class="pml" data-orbita="${esc(l.symbol)}" data-suma="${esc(lei(l.suma,0))}" aria-pressed="false" data-c="${A('selecteazaOrbitaPlan','$el')}"><i style="background:${culoareInel(l)}"></i><b>${esc(l.symbol)}</b><span class="pmbar"><u style="width:${(l.suma/tot*100).toFixed(1)}%;background:${culoareInel(l)}"></u></span><em>${Math.round(l.suma/tot*100)}%</em><strong>${lei(l.suma,0)}</strong></button>`).join('')}</div>`:''}
     </div>
@@ -3306,30 +3334,42 @@ function cardActiune(r){
 }
 const scorBadge = (sc, inc) => sc==null ? '' : `<div style="text-align:center;flex:none"><div class="fd num" style="font-size:var(--t4);font-weight:700;color:var(${sc>=70?'--pos':sc>=50?'--acc':'--warn'})">${sc}</div><div class="sub">scor${inc?'*':''} ${q('scoridee')}</div></div>`;
 // Acțiunile pe care le ai deja: care pot primi bani noi și de ce celelalte nu.
-function stareActiune(p, pr){
-  const l = inPlan(p.symbol), sub = p.pondere < p.tinta, tp = SNAP.teme[p.tema]||0;
+const textAcoperire = (l,plan) => ({
+  acoperita:`Disponibilul acoperea propunerile la ${cand(SNAP.disponibilPlan?.la)}. Confirmă prețul și ordinul la broker.`,
+  cotatie:'Cotația sau cursul nu sunt confirmați pentru această propunere.',
+  insuficient:'Soldul raportat nu acoperă totalul propus la broker.',
+  sold:'Disponibilul actual nu este confirmat. Verifică-l în contul indicat.'
+})[M?.acoperireAlocare(l,plan,SNAP.disponibilPlan)] || 'Verifică disponibilul și ordinul la broker.';
+function stareActiune(p, pr, progres = progresPlanLunar()){
   const blocare = M?.motivBlocareAlocare(p,pr,SNAP.teme);
   if (!planDateComplete()) return {o:5,k:'--verifica',t:'Date incomplete',d:'Verifică datele brokerilor înainte de alocare.'};
   if (blocare) return {o:5,k:'--verifica',t:'Neeligibilă acum',d:blocare};
-  if (l) return {o:0, k:'--adauga', t:'În planul lunii', d:`${l.suma} ${de(l.suma)}lei luna asta.`};
-  if (sem(p)==='uita') return {o:5, k:'--verifica', t:'Verifică întâi', d: p.semnal==='reechilibreaza' ? `Are ${nf(p.pondere,1)}% din portofoliu, mult peste ținta de ${nf(p.tinta,1)}%. Nu mai cumpăra din ea.`
-    : p.ind?.subProtectie ? 'A scăzut sub nivelul de alertă. Citește știrile înainte de orice decizie.' : 'Trendul și cifrele companiei s-au înrăutățit. Citește știrile înainte de orice decizie.'};
+  const l = progres.ramas.find(x=>x.symbol===p.symbol);
+  if (l) {
+    const acoperita = M?.acoperireAlocare(l,progres.ramas,SNAP.disponibilPlan)==='acoperita';
+    return {o:0,k:acoperita?'--adauga':'--verifica',t:acoperita?'Propusă · sold verificat':'Propusă · verifică în cont',
+      d:`${lei(l.suma)} la ${l.broker}. ${textAcoperire(l,progres.ramas)}`};
+  }
+  if (sem(p)==='uita') return {o:5,k:'--verifica',t:'Verifică întâi',
+    d:p.atentie?.[0] || 'Semnalul cere să verifici poziția înainte de alocare.'};
   if (p.semnal==='asteapta') return {o:2, k:'--asteapta', t:'Așteaptă', d:p.atentie?.find(a=>/RSI|Rezultate/.test(a))||'Momentul nu e bun acum.'};
-  if (p.semnal==='adauga' && sub) return {o:1, k:'--adauga', t:'Poate fi luată în calcul', d:`Pondere ${nf(p.pondere,1)}%, țintă ${nf(p.tinta,1)}%. Alocarea depinde de bugetul rămas și de plafoane.`};
-  if (sub && tp>pr.maxTema) return {o:3, k:'--nu_adauga', t:'Sector plin', d:`E sub ținta ei (${nf(p.pondere,1)}% din ${nf(p.tinta,1)}%), dar sectorul ${p.tema} are ${nf(tp,0)}%, peste plafonul de ${pr.maxTema}%.`};
-  return {o:4, k:'--pastreaza', t:'Are destul', d:`Are ${nf(p.pondere,1)}% din portofoliu, ținta ei e ${nf(p.tinta,1)}%.`};
+  if (p.semnal==='adauga' && p.pondere<p.tinta) return {o:1,k:'--pastreaza',t:'Fără alocare',d:
+    progres.ramasSuma===null?'Bugetul rămas nu este confirmat.':progres.complet?'Bugetul lunii a fost folosit.':
+    !p.brokers?.length?'Brokerul pentru această poziție nu este confirmat.':
+    'Poziția nu a primit o tranșă în planul calculat cu bugetul și plafoanele actuale.'};
+  return {o:4, k:'--pastreaza', t:'Fără alocare', d:`Semnal: ${p.eticheta||'de verificat'}. Pondere ${nf(p.pondere,1)}%, țintă ${nf(p.tinta,1)}%.`};
 }
 function portofoliuHTML(pr){
-  const ac = SNAP.pozitii.filter(p=>!p.etf).map(p=>({p, s:stareActiune(p,pr)})).sort((a,b)=>a.s.o-b.s.o || (a.p.pondere-a.p.tinta)-(b.p.pondere-b.p.tinta));
+  const progres = progresPlanLunar();
+  const ac = SNAP.pozitii.filter(p=>!p.etf&&!p.virtual).map(p=>({p, s:stareActiune(p,pr,progres)})).sort((a,b)=>a.s.o-b.s.o || (a.p.pondere-a.p.tinta)-(b.p.pondere-b.p.tinta));
   if (!ac.length) return '';
-  const pot = ac.filter(x=>x.s.o<=1).length;
-  // v0.48: la vedere doar ce cere ceva (plan, reducere, poate primi, așteaptă, verifică); restul, strâns într-un rând.
-  const vaz = ac.filter(x=>x.s.o<=2 || x.s.o===5), rest = ac.filter(x=>x.s.o===3 || x.s.o===4), plin = rest.filter(x=>x.s.o===3).length, dest = rest.length - plin;
+  const propuse = ac.filter(x=>x.s.o===0).length;
+  const vaz = ac.filter(x=>x.s.o!==4), rest = ac.filter(x=>x.s.o===4);
   const rand = ({p,s}) => `<button class="pf" data-c="${A('deschideDetaliu',p.symbol)}">${avatar(p,'mic')}<span class="tx"><b>${esc(p.symbol)} <span class="pill2" style="--k:var(${s.k})">${s.t}</span></b><small>${esc(s.d)}</small></span><span class="ch">${ic('chev')}</span></button>`;
-  return `<div class="sec"><h2>Poziții eligibile pentru alocare ${q('portofoliu')}</h2><span class="sub">${pot} din ${ac.length} pot primi bani</span></div>
-    <div class="card"><div class="sub" style="margin-bottom:8px;color:var(--ink2);font-size:var(--t2)">${pot?'Eligibilitatea urmează semnalul, calitatea datelor și plafoanele. Vezi motivul fiecărei poziții.':'Regulile curente nu indică acțiuni eligibile. Vezi motivele de mai jos.'}</div>
+  return `<div class="sec"><h2>Poziții eligibile pentru alocare ${q('portofoliu')}</h2><span class="sub">${propuse} din ${ac.length} în plan</span></div>
+    <div class="card"><div class="sub" style="margin-bottom:8px;color:var(--ink2);font-size:var(--t2)">${propuse?'Propunerile folosesc bugetul rămas și plafoanele. Vezi separat disponibilul și verificările pentru fiecare poziție.':'Planul nu propune cumpărări de acțiuni acum. Vezi motivul fiecărei poziții.'}</div>
     ${vaz.map(rand).join('')}
-    ${rest.length ? `<details class="pfrest" ${PLAN_DESC('rest')?'open':''} data-tg="${A('comutaPlan','rest','$el')}"><summary><span class="tx"><b>${rest.length} ${rest.length===1?'acțiune nu are':'acțiuni nu au'} nevoie de bani acum</b><small>${[plin&&`${plin} cu sectorul plin`, dest&&`${dest} ${dest===1?'are':'au'} destul`].filter(Boolean).join(' · ')}</small></span><span class="rp-sg" aria-hidden="true">›</span></summary>${rest.map(rand).join('')}</details>` : ''}</div>`;
+    ${rest.length ? `<details class="pfrest" ${PLAN_DESC('rest')?'open':''} data-tg="${A('comutaPlan','rest','$el')}"><summary><span class="tx"><b>${rest.length} ${rest.length===1?'acțiune':'acțiuni'} fără alocare</b></span><span class="rp-sg" aria-hidden="true">›</span></summary>${rest.map(rand).join('')}</details>` : ''}</div>`;
 }
 const PLAN_DESC = k => (S.planDesc||{})[k] ?? false;
 function comutaEtfToate(){ S.etfToate = !S.etfToate; save(); vib(); render(); }
@@ -3496,7 +3536,7 @@ function alocareHTML(pr, s){
       <text x="100" y="114" text-anchor="middle" font-size="12" fill="var(--mut)" id="alT">ETF · ținta ${pr.tintaETF}%</text></svg>
     <div class="alleg">${b.map(x=>`<div class="ali" data-k="${esc(x.k)}" ${alocareVizibila(x)?'':'hidden'}><i style="background:var(${x.c})"></i><span>${esc(x.n)}</span><b class="num"><span class="mut">${nf(x.acum,1)}%</span> → <span class="alt">${nf(x.tinta,1)}%</span></b></div>`).join('')}</div></div>
     <div class="sub" id="alLibera" style="margin-top:8px" ${b.some(x=>x.k==='neatribuita' && alocareVizibila(x))?'':'hidden'}>${textTintaLibera}</div>
-    <div class="row" style="margin-top:12px"><span class="sub" id="alL">${luni==null?`Ținta de ${pr.tintaETF}% se atinge doar vânzând acțiuni.`:luni?`La ${s} ${de(s)}lei pe lună, toți în ETF: <b class="ink2">~${luni} ${de(luni)}${luni===1?'lună':'luni'}</b> până la ținta ETF.`:'ETF-ul e la țintă: banii noi se împart după ținte.'}</span></div>
+    <div class="row" style="margin-top:12px"><span class="sub" id="alL">${luni==null?`Ținta de ${pr.tintaETF}% se atinge doar vânzând acțiuni.`:luni?`La ${s} ${de(s)}lei pe lună, toți în ETF: <b class="ink2">~${luni} ${de(luni)}${luni===1?'lună':'luni'}</b> până la ținta ETF.`:'ETF-ul e la țintă: planul poate aloca bani în funcție de celelalte ținte.'}</span></div>
     <div class="sub" style="margin-top:4px;font-size:var(--t1)">Inelul exterior e ținta, cel interior e acum. Trage glisoarele de mai sus și vezi cum se schimbă.</div></div>`;
 }
 // După randare: arcele pornesc din poziția veche și alunecă în cea nouă.
@@ -3515,16 +3555,23 @@ function alocareLive(v){
 // Cât ar putea valora portofoliul la orizont: trei scenarii, plus doar ce depui.
 function proiectieHTML(pr){
   if (!M) return '';
-  const T = SNAP.totalRON, s = pr.contributieTipica, n = pr.orizontAni, an0 = anAzi();
+  const T = SNAP.totalRON, s = pr.contributieTipica, n = pr.orizontAni, an0 = +ziBucuresti().slice(0,4);
   const sc = M.scenarii(T, s, n), ani = Array.from({length:n+1},(_,k)=>k);
-  const ser = k => ani.map(a=>M.proiectie(T, s, a, M.SCENARII_RATE?.[k] ?? sc[k].rata).valoare);
+  const cadre = [['prudent','Prudent','--warn'],['mediu','Intermediar','--s1'],['bun','Favorabil','--pos']];
+  const ser = k => ani.map(a=>M.proiectie(T, s, a, sc[k].rata).valoare);
   const dep = ani.map(a=>M.proiectie(T,s,a,0).depus);
-  return `<div class="sec"><h2>Unde poți ajunge în ${n} ${de(n)}${n===1?'an':'ani'} ${q('proiectie')}</h2></div><div class="card">
-    <div class="tier num" style="margin-top:0">${[['prudent','Scenariul 1'],['mediu','Scenariul 2'],['bun','Scenariul 3']].map(([k,t])=>`<div style="${k==='mediu'?'outline:1px solid color-mix(in srgb,var(--acc) 50%,transparent)':''}"><span><span style="display:block">${t}</span>${sc[k].rata}% pe an</span><b style="font-size:var(--t3);margin-top:4px">${lei(sc[k].valoare,0)}</b></div>`).join('')}</div>
-    <div style="margin-top:12px">${lineChart({series:[{name:'Randament ipotetic 6%',short:'6%',v:ser('mediu'),color:'--s1'},{name:'Randament ipotetic 9%',short:'9%',v:ser('bun'),color:'--pos',w:1.4},{name:'Randament ipotetic 3%',short:'3%',v:ser('prudent'),color:'--warn',w:1.4},{name:'Capital și contribuții',short:'Fără randament',v:dep,color:'--mut',dash:1,w:1.3}],
-      x:ani.map(a=>an0+a), xfmt:a=>String(a), area:1, privat:1, anim:'proiectie', fmt:x=>nf(x,0)+' lei', aria:'Proiecția portofoliului la orizont'})}</div>
+  return `<div class="sec"><h2>Unde poți ajunge în ${n} ${de(n)}${n===1?'an':'ani'} ${q('proiectie')}</h2></div><div class="card proiectie">
+    <div class="proiectie-optiuni num" role="group" aria-label="Evidențiază un scenariu">${cadre.map(([k,t,c],i)=>`<button type="button" class="btn ghost" style="--sc:var(${c})" aria-pressed="false" data-scenariu="${i}" data-c="${A('alegeScenariu','$el')}"><span>${t} · ${sc[k].rata}%</span><b>${lei(sc[k].valoare,0)}</b></button>`).join('')}</div>
+    <div style="margin-top:12px">${lineChart({series:[...cadre.map(([k,t,color])=>({name:`Randament ipotetic ${sc[k].rata}%`,short:sc[k].rata+'%',v:ser(k),color,w:1.8})),{name:'Capital și contribuții',short:'Fără randament',v:dep,color:'--mut',dash:1,w:1.3}],
+      x:ani.map(a=>an0+a), xfmt:a=>String(a), egal:true, privat:1, anim:'proiectie', fmt:x=>nf(x,0)+' lei', aria:'Proiecția portofoliului la orizont'})}</div>
     <div class="sub num" style="margin-top:8px">Pornești de la ${lei(T,0)} și adaugi ${lei(s,0)} la sfârșitul fiecărei luni. Contribuții noi: ${lei(sc.mediu.contributii,0)}. Capital de pornire și contribuții: ${lei(dep.at(-1),0)}.</div>
-    <div class="sub">Scenarii ipotetice, în lei nominali, fără inflație, taxe sau comisioane aplicate separat.</div></div>`;
+    <div class="sub">6% este mijlocul intervalului de comparație. Datele portofoliului stabilesc capitalul de pornire, iar bugetul și orizontul stabilesc contribuțiile. Randamentele sunt ipoteze în lei nominali, fără inflație, taxe sau comisioane aplicate separat.</div></div>`;
+}
+function alegeScenariu(el){
+  const proiectie = el.closest('.proiectie');
+  const alegere = el.getAttribute('aria-pressed')==='true' ? '' : el.dataset.scenariu;
+  proiectie.dataset.evidentiat = alegere;
+  for (const b of proiectie.querySelectorAll('[data-scenariu]')) b.setAttribute('aria-pressed',String(b.dataset.scenariu===alegere));
 }
 
 // ===== Analiză: portofoliul tău, riscul lui și ce înveți din el =====
@@ -3840,12 +3887,12 @@ const tile = (k, ico, titlu, val, sub, viz='', lat='') => `<button class="tile $
 // acțiunile (mărimea = ponderea, inel = peste plafonul pe acțiune), lunile sunt dividendele pe an, aura roșie = sub nivelul
 // de alertă, aura portocalie/albastră = RSI peste 70/sub 30. Planetele sunt randate pixel cu pixel (zgomot fractal, lumină
 // dinspre soare, atmosferă); fiecare sector are o familie de planete reale, iar în sector fiecare acțiune arată altfel.
-// Galaxia din spate e decor. Tragi = rotești și înclini; atingi = alegi; „Ultimul an” = mărimile din ultimele 12 luni.
+// Galaxia din spate e decor. Tragi = rotești și înclini; atingi = alegi; „Concentrare” evidențiază depășirile de plafoane.
 const GX = { on:false, raf:0 };
 function galaxieHTML(){
-  const optiuni = SNAP.pozitii.filter(p=>!p.virtual && !p.etf).map(p=>p.symbol).sort((a,b)=>a.localeCompare(b));
-  return `<div class="gx" data-noswipe><canvas id="gxc" aria-label="Portofoliul ca sistem solar: soarele e ETF-ul de bază, planetele sunt acțiunile, orbitele sunt sectoarele"></canvas>
-    <div class="gxtop"><select id="gxPozitie" aria-label="Alege o poziție pe hartă" data-ch="${A('gxSelecteaza','$val')}"><option value="">Alege o poziție</option>${SNAP.pozitii.some(p=>p.etf)?'<option value="ETF">ETF-uri</option>':''}${optiuni.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select><span class="gxd" id="gxd"></span><button class="gxb" id="gxp" data-c="${A('gxReluare')}">${ic('play')}<span>Ultimul an</span></button></div>
+  const optiuni = [...new Set(SNAP.pozitii.filter(p=>!p.virtual && !p.etf).map(p=>p.symbol))].sort((a,b)=>a.localeCompare(b));
+  return `<div class="gx" data-noswipe><div class="gx-scena"><div class="gx-cer" aria-hidden="true"></div><canvas id="gxc" aria-label="Harta portofoliului: soarele reprezintă ETF-urile, planetele sunt acțiunile, orbitele sunt sectoarele"></canvas></div>
+    <div class="gxtop"><label for="gxPozitie">Poziție</label><select id="gxPozitie" aria-label="Alege o poziție pe hartă" data-ch="${A('gxSelecteaza','$val')}"><option value="">Alege o poziție</option><option value="ETF">ETF-uri</option>${optiuni.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select><span class="gxd" id="gxd"></span><button class="gxb" id="gxp" type="button" aria-pressed="false" aria-controls="gxi" data-c="${A('gxConcentrare')}">${ic('scut')}<span>Concentrare</span></button></div>
     </div>`;
 }
 function gxCul(n){ return cssv(n) || '#5aa2ff'; }
@@ -3894,15 +3941,15 @@ function gxHartaCere(tip, sd){
   if (!GX.hRuleaza) { GX.hRuleaza = true; const pas = () => { const [k0, f] = GX.hCoada.entries().next().value || []; if (!f) { GX.hRuleaza = false; return; } f(); setTimeout(pas, 0); }; setTimeout(pas, 0); }
 }
 // o planetă randată pixel cu pixel, cu lumina venind din unghiul „ung” (soarele)
-function gxSfera(tip, sd, r, ung, px1 = 2){
+function gxSfera(tip, sd, r, ung, px1 = 2, faza = 0){
   // px1 = pixeli reali pe punct (densitatea ecranului × 1,25): planeta se randează la rezoluția telefonului, nu mărită
   const Z = Math.ceil(r*2*px1)+2, o = document.createElement('canvas'); o.width = o.height = Z; const c = o.getContext('2d'), img = c.createImageData(Z,Z), R = Z/2-1;
   const H = gxHarta(tip, sd); if (!H) return null; const atm = GX_ATM[tip] || [255,255,255], MW = H.MW, MH = H.MH, hd = H.d;
-  let L = [Math.cos(ung)*0.92, Math.sin(ung)*0.92, 0.38]; const ln = Math.hypot(...L); L = L.map(v=>v/ln); const til = 0.15, ct = Math.cos(til), stl = Math.sin(til);
+  let L = [Math.cos(ung)*0.96, Math.sin(ung)*0.96, 0.28]; const ln = Math.hypot(...L); L = L.map(v=>v/ln); const til = 0.15, ct = Math.cos(til), stl = Math.sin(til);
   for (let py=0; py<Z; py++) for (let px=0; px<Z; px++) { const nx=(px+0.5-Z/2)/R, ny=(py+0.5-Z/2)/R, d2=nx*nx+ny*ny; if (d2>1) continue; const i=(py*Z+px)*4;
     const nz=Math.sqrt(1-d2), yy=ny*ct-nx*stl, xx=nx*ct+ny*stl, lo=Math.atan2(xx,nz), la=Math.asin(Math.max(-1,Math.min(1,-yy)));
-    const mx = Math.min(MW-1, ((lo+Math.PI)/(2*Math.PI)*MW)|0), my = Math.min(MH-1, ((0.5-la/Math.PI)*MH)|0), j = (my*MW+mx)*3;
-    const dif=Math.max(0, nx*L[0]+ny*L[1]+nz*L[2]), lum=0.03+dif*1.05*(0.55+0.45*Math.sqrt(nz)), rim=Math.pow(1-nz,2.6)*Math.max(0,dif+0.25)*0.9;
+    const mx = (((lo+Math.PI)/(2*Math.PI)+faza)*MW|0)%MW, my = Math.min(MH-1, ((0.5-la/Math.PI)*MH)|0), j = (my*MW+mx)*3;
+    const dif=Math.max(0, nx*L[0]+ny*L[1]+nz*L[2]), lum=0.06+dif*1.08*(0.52+0.48*Math.sqrt(nz)), rim=Math.pow(1-nz,2.3)*Math.max(0,dif+0.16)*1.03;
     img.data[i]=Math.min(255,hd[j]*lum+atm[0]*rim); img.data[i+1]=Math.min(255,hd[j+1]*lum+atm[1]*rim); img.data[i+2]=Math.min(255,hd[j+2]*lum+atm[2]*rim); const marg=(1-Math.sqrt(d2))*R; img.data[i+3]=marg<1?255*marg:255; }
   c.putImageData(img,0,0); return o;
 }
@@ -3913,15 +3960,37 @@ function gxSoare(rs, px1 = 2){
     img.data[i]=Math.min(255,255*ld*gr); img.data[i+1]=Math.min(255,(150+95*nz)*ld*gr); img.data[i+2]=Math.min(255,(60+120*nz*nz)*ld*gr); img.data[i+3]=d2>0.97?255*(1-d2)/0.03:255; }
   c.putImageData(img,0,0); return o;
 }
-// galaxia din spate: se desenează o singură dată, în bucăți de câteva milisecunde (fără sacadări), apoi doar se rotește
+// Galaxia de fundal este o ilustrație. Discul luminos se pictează o dată și se deplasează separat de hartă.
+function gxDisc(){
+  const img = document.createElement('canvas'), w=640, h=360, r=gxRng(72119);
+  img.width=w; img.height=h;
+  const c=img.getContext('2d');
+  c.translate(w*.57,h*.46); c.rotate(-.43); c.scale(1,.41);
+  const ceata = (x,y,raza,culoare) => {
+    const g=c.createRadialGradient(x,y,0,x,y,raza);
+    g.addColorStop(0,culoare); g.addColorStop(1,'#0000');
+    c.fillStyle=g; c.fillRect(x-raza,y-raza,raza*2,raza*2);
+  };
+  ceata(0,0,126,'#e5a89232'); ceata(0,0,51,'#ffe5b94c');
+  const nori = ['#e7a9a012','#b892df19','#879bea16','#d1b3db11'];
+  for (let i=0;i<1650;i++) {
+    const d=9+Math.pow(r(),.8)*350, brat=i%3, a=brat*Math.PI*2/3+Math.log1p(d/23)*1.32+(r()-.5)*(.16+d/540);
+    const x=Math.cos(a)*d, y=Math.sin(a)*d, s=r();
+    if (i%10===0) ceata(x,y,8+r()*25,nori[i%nori.length]);
+    c.fillStyle=s>.94?'#fce5cc90':s>.6?'#b4c6ff43':'#eec7e633';
+    const marime=.55+1.9*s*s*s; c.fillRect(x,y,marime,marime*1.65);
+  }
+  return img;
+}
+
+const gxRazaETF = p => (9+17*Math.sqrt(Math.max(p,0)/50))/170;
 function gxDate(){
   const pr = P(), etf = SNAP.pozitii.filter(p=>p.etf), etfP = etf.reduce((a,p)=>a+p.pondere,0);
   const sect = BUCKETE().filter(b=>!b.n.startsWith('ETF')), cnt = b => SNAP.pozitii.filter(p=>!p.etf && p.tema===b.n).length;
   // orbitele: sectoarele cu mai puține acțiuni stau în interior, cele cu multe (unde e loc) în exterior
   const ord = [...sect].sort((a,b)=>cnt(a)-cnt(b) || (SNAP.teme[a.n]||0)-(SNAP.teme[b.n]||0));
   const fam = new Map([...sect].sort((a,b)=>(SNAP.teme[b.n]||0)-(SNAP.teme[a.n]||0)).map((b,k)=>[b.n, GX_FAM[k % GX_FAM.length]]));
-  const orb = ord.map(b=>({ n:b.n, c:gxCul(b.c), plin:(SNAP.teme[b.n]||0)>pr.maxTema, R:0 }));
-  const ziP = ziua().pct;
+  const orb = ord.map(b=>({ n:b.n, c:gxCul(b.c), pondere:SNAP.teme[b.n]||0, plin:(SNAP.teme[b.n]||0)>pr.maxTema, R:0 }));
   // dividendele: lunile plăților din ultimul an; pentru o acțiune care plătește dar n-a plătit încă la tine (cumpărată de curând),
   // numărul de plăți pe an se estimează după bursă (SUA: trimestrial; Europa continentală: anual; Londra: de două ori)
   const lc = new Date().getMonth()+1, lu = lc%12+1, cuDiv = new Set((SNAP.dividende?.peActiune||[]).filter(x=>x.randDiv>0).map(x=>x.symbol)), pl = [];
@@ -3935,7 +4004,7 @@ function gxDate(){
   // așezarea, în unități de „rază a sistemului” (1 = orbita exterioară): orbitele se depărtează după cât de mari sunt planetele lor,
   // apoi fiecare planetă primește unghiul la care stă cel mai departe de celelalte, la orice rotire (sistemul se rotește rigid,
   // deci o așezare fără suprapuneri rămâne fără suprapuneri). Dacă tot nu încape, planetele se micșorează puțin și se reîncearcă.
-  const etfW0 = etf.reduce((a,p)=>a+p.pondere,0), rsN = (9+17*Math.sqrt(Math.max(etfW0,0)/50))/170, inel = x => x.p.pondere > pr.maxActiune;
+  const rsN = gxRazaETF(etfP), inel = x => x.p.pondere > pr.maxActiune;
   const ext = x => x.rn*(inel(x) ? 2.15 : 1.25) + 0.012;
   for (let n = 0; n < 6; n++) {
     const mx = o => Math.max(0.03, ...pl.filter(x=>x.o===o).map(ext));
@@ -3944,7 +4013,7 @@ function gxDate(){
     if (R <= 1.05) break; pl.forEach(x=>{ x.rn *= 0.9; });
   }
   // așezarea se calculează doar când se schimbă pozițiile sau ponderile (rotunjite), nu la fiecare intrare pe pagină
-  const cheieA = pl.map(x=>x.p.symbol+':'+x.p.pondere.toFixed(1)+':'+x.o.n).join('|')+'|'+pr.maxActiune+'|'+etfW0.toFixed(1), cA = GX.asez?.cheie === cheieA ? GX.asez : null; // doar în memorie: cheia conține simbolurile și ponderile, care nu se scriu nicăieri necriptat
+  const cheieA = pl.map(x=>x.p.symbol+':'+x.p.pondere.toFixed(1)+':'+x.o.n).join('|')+'|'+pr.maxActiune+'|'+etfP.toFixed(1), cA = GX.asez?.cheie === cheieA ? GX.asez : null; // doar în memorie: cheia conține simbolurile și ponderile, care nu se scriu nicăieri necriptat
   if (cA) pl.forEach((x,k)=>{ x.th = cA.th[k]; x.rn = cA.rn[k]; });
   else {
   const YAW = Array.from({length:16},(_,k)=>k*Math.PI/8), INC = 0.5, CY = YAW.map(Math.cos), SY = YAW.map(Math.sin);
@@ -3961,14 +4030,9 @@ function gxDate(){
   }
   GX.asez = { cheie:cheieA, th:pl.map(x=>x.th), rn:pl.map(x=>x.rn) }; }
   const reach = Math.max(1, ...pl.map(x=>x.o.R + x.rn*(inel(x) ? 2.15 : 1.25)));
-  // reluarea: ponderea fiecărei zile, din prețurile istorice (cantitățile de azi)
-  const zile = [...new Set(SNAP.pozitii.flatMap(p=>p.serie?.d||[]))].filter(Boolean).sort().slice(-252);
-  const val = SNAP.pozitii.map(p=>{ const s=p.serie; if(!s?.c?.length) return zile.map(()=>p.valueRON); const m=new Map(s.d.map((d,i)=>[d,s.c[i]])), u=s.c.at(-1); let x=null; return zile.map(d=>{ x=m.get(d)??x; return x&&u ? p.valueRON*x/u : p.valueRON; }); });
-  const tot = zile.map((_,i)=>val.reduce((a,v)=>a+v[i],0));
-  const istoric = { zile, tot, w: SNAP.pozitii.map((p,k)=>val[k].map((v,i)=>v/tot[i]*100)) };
   const cb = cumparari().filter(o=>o.data.slice(0,7)===LUNA()), ud = cb.map(o=>o.data).sort().at(-1);
   const dep = ud && (Date.now()-Date.parse(ud)) < 2*864e5 ? { cheie: ud+':'+cb.length, tinte: [...new Set(cb.filter(o=>o.data===ud).map(o=>o.symbol))] } : null;
-  return { pr, etf, etfP, ziP, orb, pl, istoric, dep, reach, ink:gxCul('--ink'), pos:gxCul('--pos'), neg:gxCul('--neg') };
+  return { pr, etfP, orb, pl, dep, reach };
 }
 const GX_LIN = matchMedia('(pointer:fine)').matches && !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
 const SHEET_ON = () => document.getElementById('sheet')?.classList.contains('on');
@@ -3976,46 +4040,65 @@ function galaxie(){
   const cv = $('gxc'); if (!cv) return;
   cancelAnimationFrame(GX.raf);
   const D = gxDate(), calm = miscareRedusa() || S.fx === 'redus';
-  const st = { yaw: GX.yaw ?? 0.6, tilt: GX.tilt ?? 0.58, vy: 0, t0: performance.now(), sel: GX.sel ?? null, drag: null, rel: null, met: null };
+  const st = { yaw: GX.yaw ?? 0.6, tilt: GX.tilt ?? 0.58, vy: 0, t0: performance.now(),
+    sel: GX.sel ?? null, concentrare:!!GX.concentrare, drag: null, met: null };
   if (D.dep?.tinte.length && S.gxDep !== D.dep.cheie && !calm) { st.met = { t0: performance.now()+900, tinte: D.dep.tinte }; S.gxDep = D.dep.cheie; save(); }
   Object.assign(GX, { on:true, D, st }); GX.sfere = GX.sfere || new Map();
-  const ctx = cv.getContext('2d');
+  const ctx = cv.getContext('2d'), disc = GX.disc ||= gxDisc();
   let W=0, H=0, dpr=1;
-  const rS = gxRng(90001), stele = Array.from({length:220},()=>({ x:rS(), y:rS(), r:rS()*0.7+0.15, f:rS()*6.28, c: rS()<0.15?'#ffd9b8':rS()<0.2?'#c9dbff':'#ffffff' }));
+  const rS = gxRng(90001), stele = Array.from({length:124},()=>({
+    x:rS(), y:rS(), r:rS()*.86+.16, f:rS()*6.28, z:rS(), c:rS()<.22?'#ffdab8':'#c6daff'
+  }));
   const marime = () => { const r=cv.getBoundingClientRect(); dpr=Math.min(devicePixelRatio||1,3); W=r.width; H=r.height; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); };
   marime(); GX.marime = marime;
   // planetele randate se păstrează (24 de unghiuri de lumină × mărime); pe cadru se randează noi doar cât încape în ~6 ms,
   // restul folosesc între timp cel mai apropiat unghi deja randat (nu se vede diferența, iar animația nu sacadează)
-  const sfera = (x, r, ung, buget) => { const px1 = Math.min(Math.max(dpr*1.25, 2), 3.5), rr = Math.round(r*2)/2, b = (Math.round((ung+Math.PI)/(Math.PI/12))%24), baza = `${x.tip}|${x.sd.toFixed(2)}|${rr}|${px1}|`, k = baza+b;
+  const sfera = (x, r, ung, buget, rot) => { const px1 = Math.min(Math.max(dpr*1.25, 2), 3.5), rr = Math.round(r*2)/2, b = (Math.round((ung+Math.PI)/(Math.PI/12))%24), baza = `${x.tip}|${x.sd.toFixed(2)}|${rr}|${px1}|${rot}|`, k = baza+b;
     let s = GX.sfere.get(k); if (s) return s;
     if (performance.now() > buget.pana && buget.facute > 0) { let best = null, bd = 99; for (const [kk,v] of GX.sfere) if (kk.startsWith(baza)) { const d = Math.min(Math.abs(+kk.slice(baza.length)-b), 24-Math.abs(+kk.slice(baza.length)-b)); if (d < bd) { bd = d; best = v; } } return best; }
     if (!gxHarta(x.tip, x.sd)) { gxHartaCere(x.tip, x.sd); return null; }
-    buget.facute++; s = gxSfera(x.tip, x.sd, rr, b*Math.PI/12-Math.PI, px1); if (GX.sfere.size > 900) GX.sfere.clear(); GX.sfere.set(k, s); return s; };
+    buget.facute++; s = gxSfera(x.tip, x.sd, rr, b*Math.PI/12-Math.PI, px1,rot/12);
+    if (GX.sfere.size>=480) GX.sfere.delete(GX.sfere.keys().next().value);
+    GX.sfere.set(k, s); return s; };
   function cadru(now){
     if (!cv.isConnected || VIEW!=='analiza') { GX.on=false; return; }
-    if (GX.viz===false && !st.drag) { GX.on=false; return; }
-    const activ = st.drag || Math.abs(st.vy)>=0.0004 || st.rel || st.met;
+    if (document.hidden || (GX.viz===false && !st.drag)) { GX.on=false; return; }
+    const activ = st.drag || Math.abs(st.vy)>=0.0004 || st.met;
     if (!activ && SHEET_ON()) { GX.raf = requestAnimationFrame(cadru); return; }
     // se rotește tot timpul cât o vezi; după 20 s fără atingere coboară la 20 de cadre pe secundă (telefon: 32 / 20)
-    if (!activ && !calm && !GX_LIN && now-(GX.ult||0) < (now-(GX.atins||0) > 20000 ? 49 : 31)) { GX.raf = requestAnimationFrame(cadru); return; }
+    if (!calm && !st.drag && now-(GX.ult||0) < (now-(GX.atins||0)>20000&&!activ ? 46 : GX_LIN ? 20 : 29)) { GX.raf = requestAnimationFrame(cadru); return; }
     const pas = Math.min((now-(GX.ult||now))/16.7, 3) || 1; GX.ult = now;
     const t = calm ? 0 : (now - st.t0)/1000;
     if (!st.drag) { st.yaw += st.vy*pas; st.vy *= Math.pow(0.94, pas); if (!calm && Math.abs(st.vy)<0.0004) st.yaw += 0.0012*pas; }
     GX.yaw = st.yaw; GX.tilt = st.tilt;
-    let zi = null; if (st.rel && D.istoric.zile.length) { const f = Math.max(0, Math.min((now-st.rel.t0)/9000, 1)); zi = Math.min(D.istoric.zile.length-1, Math.max(0, Math.round(f*(D.istoric.zile.length-1)))); if (f>=1) { st.rel=null; $('gxp')?.classList.remove('on'); setTimeout(()=>{ if($('gxd')) $('gxd').textContent=''; }, 1600); } }
-    const pond = p => zi==null ? p.pondere : D.istoric.w[SNAP.pozitii.indexOf(p)][zi];
-    if (zi!=null && $('gxd')) { const tz=D.istoric.tot, ch=(tz[zi]/tz[0]-1)*100; $('gxd').innerHTML = `${ziRo(D.istoric.zile[zi])} <b class="${ch>=0?'pos':'neg'}">${sg(ch,1)}%</b>`; }
     // mărimea sistemului: cât să încapă și planeta cea mai de margine, cu inelul ei, plus numele dedesubt
-    const cx = W/2, cy = H/2, inc = st.tilt, S0 = Math.min((W/2-6)/D.reach, (H/2-26)/(D.reach*inc+0.08)), k0 = S0/170;
+    const cx = W/2, cy = H/2, inc = st.tilt, S0 = Math.max(1,Math.min((W/2-6)/D.reach, (H/2-26)/(D.reach*inc+0.08)));
     ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,cv.width,cv.height);
     ctx.setTransform(dpr,0,0,dpr,0,0); ctx.imageSmoothingQuality = 'high';
-    // stelele care clipesc (o parte din ele)
-    for (let i=0;i<stele.length;i+=5) { const s=stele[i]; ctx.fillStyle=s.c; ctx.globalAlpha=0.18+0.32*(0.5+0.5*Math.sin(t*0.6+s.f)); ctx.beginPath(); ctx.arc(s.x*W,s.y*H,s.r,0,6.283); ctx.fill(); } ctx.globalAlpha=1;
-    const selT = st.sel && st.sel!=='ETF' ? SNAP.pozitii.find(q=>q.symbol===st.sel)?.tema : null;
-    const orbita = (o, fata) => { const a = o.R*S0, ap = selT===o.n; ctx.beginPath(); ctx.ellipse(cx,cy,a,a*inc,0,fata?0:Math.PI,fata?Math.PI:6.283);
-      ctx.strokeStyle = o.plin ? `rgba(255,120,95,${(fata?0.6:0.3)+(ap?0.3:0)})` : `rgba(225,232,248,${(fata?0.16:0.07)+(ap?0.4:0)})`; ctx.lineWidth = (o.plin?1.1:0.7)+(ap?0.8:0); ctx.stroke(); };
+    const ax = calm ? 0 : Math.sin(st.yaw*.45)*W*.065, ay = calm ? 0 : (st.tilt-.58)*H*.22;
+    ctx.globalAlpha = st.concentrare ? .46 : .78;
+    ctx.globalCompositeOperation = 'screen';
+    ctx.drawImage(disc,-W*.09+ax*.28,-H*.08+ay*.3,W*1.18,H*1.16);
+    ctx.globalCompositeOperation = 'source-over';
+    for (const s of stele) {
+      ctx.fillStyle=s.c;
+      ctx.globalAlpha=(.2+s.z*.38)*(.84+.16*Math.sin(t*.43+s.f));
+      const x=s.x*W+ax*s.z, y=s.y*H+ay*s.z;
+      ctx.fillRect(x,y,s.r*1.4,s.r*1.4);
+      if (s.z>.97) { ctx.globalAlpha*=.25; ctx.fillRect(x-2,y+.3,s.r+4,.65); ctx.fillRect(x+.3,y-2,.65,s.r+4); }
+    }
+    ctx.globalAlpha=1;
+    const selT = !st.concentrare && st.sel && st.sel!=='ETF' ? D.pl.find(o=>o.p.symbol===st.sel)?.o.n : null;
+    const orbita = (o, fata) => {
+      const a = o.R*S0, ap = st.concentrare ? o.plin : selT===o.n;
+      const al = (fata ? .22 : .08)*(st.concentrare && !o.plin ? .38 : 1);
+      ctx.beginPath(); ctx.ellipse(cx,cy,a,a*inc,0,fata?0:Math.PI,fata?Math.PI:6.283);
+      if (ap && fata) { ctx.strokeStyle=o.plin?'#ff8b6740':'#b0c7ff3a'; ctx.lineWidth=5; ctx.stroke(); }
+      ctx.strokeStyle = o.plin ? `rgba(255,137,111,${(fata ? .67 : .35)+(ap ? .25 : 0)})` : `rgba(225,232,248,${al+(ap ? .45 : 0)})`;
+      ctx.lineWidth = (o.plin ? 1.1 : .7)+(ap ? .85 : 0); ctx.stroke();
+    };
     // sistemul se rotește rigid (toate planetele cu aceeași viteză): așezarea fără suprapuneri din gxDate rămâne valabilă
-    const P_ = D.pl.map(x=>{ const f = x.th + st.yaw + t*0.05, a = x.o.R*S0, r = Math.max(4.5, x.rn*S0*(zi==null ? 1 : Math.sqrt(Math.max(pond(x.p),0)/Math.max(x.p.pondere,0.01))));
+    const P_ = D.pl.map(x=>{ const f = x.th + st.yaw, a = x.o.R*S0, r = Math.max(4.5, x.rn*S0);
       return { ...x, R:x.o.R, f, r, q:{ x:cx+a*Math.cos(f), y:cy+a*Math.sin(f)*inc, z:Math.sin(f) } }; });
     const buget = { pana: performance.now()+6, facute: 0 }; const ET = [];
     const inel = (o, fata) => { for (let k=0;k<11;k++) { const f=1.3+k*0.09; if (f>1.84 && f<1.95) continue; const al=(0.3+0.35*Math.abs(Math.sin(k*1.7)))*(fata?1:0.8);
@@ -4024,25 +4107,55 @@ function galaxie(){
       const atm = o.rsi>=70 ? '255,150,70' : o.rsi!=null && o.rsi<=30 ? '125,211,252' : null;
       if (atm) { const g=ctx.createRadialGradient(q.x,q.y,r*0.9,q.x,q.y,r*2.2); g.addColorStop(0,`rgba(${atm},.45)`); g.addColorStop(1,`rgba(${atm},0)`); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(q.x,q.y,r*2.2,0,6.283); ctx.fill(); }
       if (o.fisura) { const al=0.28+0.28*Math.sin(t*3+o.th*5), g=ctx.createRadialGradient(q.x,q.y,r,q.x,q.y,r*2.3); g.addColorStop(0,`rgba(255,96,120,${al*.55})`); g.addColorStop(1,'rgba(255,70,90,0)'); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(q.x,q.y,r*2.3,0,6.283); ctx.fill(); }
-      const ring = pond(o.p) > D.pr.maxActiune; if (ring) inel(o,false);
-      const img = sfera(o, r, Math.atan2(cy-q.y, cx-q.x), buget);
-      if (img && img.width) ctx.drawImage(img, q.x-r-0.5, q.y-r-0.5, r*2+1, r*2+1); else { const a = GX_ATM[o.tip] || [180,180,180], ug = Math.atan2(cy-q.y, cx-q.x), g = ctx.createRadialGradient(q.x+Math.cos(ug)*r*0.4, q.y+Math.sin(ug)*r*0.4, r*0.1, q.x, q.y, r); g.addColorStop(0, `rgb(${a[0]*0.8|0},${a[1]*0.75|0},${a[2]*0.7|0})`); g.addColorStop(1, '#08080c'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(q.x,q.y,r,0,6.283); ctx.fill(); }
+      const ring = o.p.pondere > D.pr.maxActiune;
+      const ales = !st.concentrare && st.sel===o.p.symbol;
+      const slab = st.concentrare && !o.o.plin && !ring;
+      ctx.globalAlpha = slab ? .58 : 1;
+      if (ring) inel(o,false);
+      const rot = ales&&!calm ? t*.65%12 : 0, faza=Math.floor(rot), ug=Math.atan2(cy-q.y,cx-q.x);
+      const img = sfera(o,r,ug,buget,faza);
+      if (img?.width) {
+        ctx.drawImage(img,q.x-r-.5,q.y-r-.5,r*2+1,r*2+1);
+        if (ales&&!calm) {
+          const urm=sfera(o,r,ug,buget,(faza+1)%12);
+          if (urm?.width) {
+            ctx.globalAlpha=rot-faza;
+            ctx.drawImage(urm,q.x-r-.5,q.y-r-.5,r*2+1,r*2+1);
+            ctx.globalAlpha=1;
+          }
+        }
+      } else {
+        const a=GX_ATM[o.tip] || [180,180,180];
+        const g=ctx.createRadialGradient(q.x+Math.cos(ug)*r*.4,q.y+Math.sin(ug)*r*.4,r*.1,q.x,q.y,r);
+        g.addColorStop(0,`rgb(${a[0]*.8|0},${a[1]*.75|0},${a[2]*.7|0})`); g.addColorStop(1,'#08080c');
+        ctx.fillStyle=g; ctx.beginPath(); ctx.arc(q.x,q.y,r,0,6.283); ctx.fill();
+      }
       if (ring) inel(o,true);
       for (let k=0;k<o.luni;k++) { const f=t*1.1+k*6.283/o.luni+o.th, sn=Math.sin(f), mx=q.x+Math.cos(f)*(r+6), my=q.y+sn*(r+6)*0.42; if (sn<0 && Math.hypot(mx-q.x,my-q.y)<r) continue;
         ctx.fillStyle = k===0 && o.luniAproape ? '#fbbf24' : '#cfd3d8'; ctx.beginPath(); ctx.arc(mx,my,Math.max(1,r*0.11),0,6.283); ctx.fill(); }
-      if (st.sel===o.p.symbol) { ctx.beginPath(); ctx.arc(q.x,q.y,r+7+Math.sin(t*4)*1.5,0,6.283); ctx.strokeStyle='#fff'; ctx.globalAlpha=0.85; ctx.lineWidth=1.2; ctx.setLineDash([2,3]); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha=1; }
+      if (ales) { ctx.beginPath(); ctx.arc(q.x,q.y,r+7,0,6.283); ctx.strokeStyle='#eedcff'; ctx.globalAlpha=.83; ctx.lineWidth=1.2; ctx.setLineDash([2,3]); ctx.stroke(); ctx.setLineDash([]); }
+      ctx.globalAlpha=1;
       ET.push({ t:o.p.symbol.replace(/\..*$/,''), x:q.x, y:q.y, r, ri: ring ? r*2.15 : r, z:q.z, sym:o.p.symbol }); };
     D.orb.forEach(o=>orbita(o,false)); P_.filter(x=>x.q.z<0).sort((a,b)=>a.q.z-b.q.z).forEach(planeta);
-    // soarele: ETF-urile; în reluare, mărimea lor din ziua aceea
-    const etfW = zi==null ? D.etfP : D.etf.reduce((a,p)=>a+pond(p),0), rs = Math.max(6, (9 + 17*Math.sqrt(Math.max(etfW,0)/50))/170*S0);
+    const etfW = D.etfP, rs = Math.max(6,gxRazaETF(etfW)*S0);
     ctx.globalCompositeOperation = 'lighter';
     { const R2 = rs*(4+0.15*Math.sin(t*1.2)), g=ctx.createRadialGradient(cx,cy,rs*0.8,cx,cy,R2); g.addColorStop(0,'rgba(255,214,150,.22)'); g.addColorStop(0.35,'rgba(255,190,120,.12)'); g.addColorStop(1,'rgba(255,160,80,0)'); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(cx,cy,R2,0,6.283); ctx.fill(); }
-    ctx.save(); ctx.translate(cx,cy); ctx.rotate(t*0.05); for (let k=0;k<6;k++) { ctx.rotate(Math.PI/3); const L=rs*(2.2+0.3*Math.sin(t*1.5+k)), g=ctx.createLinearGradient(0,0,L,0); g.addColorStop(0,'rgba(255,236,200,.22)'); g.addColorStop(1,'rgba(255,236,200,0)'); ctx.fillStyle=g; ctx.beginPath(); ctx.moveTo(0,-rs*0.06); ctx.lineTo(L,0); ctx.lineTo(0,rs*0.06); ctx.fill(); } ctx.restore();
+    ctx.save(); ctx.translate(cx,cy); ctx.rotate(t*.036);
+    for (let k=0;k<5;k++) {
+      ctx.rotate(1.2566);
+      const amp=rs*(.22+.1*Math.sin(t*.7+k));
+      const g=ctx.createLinearGradient(rs*.45,0,rs+amp,0);
+      g.addColorStop(0,'#ffb76200'); g.addColorStop(.82,'#ffc3866a'); g.addColorStop(1,'#ffdbb700');
+      ctx.strokeStyle=g; ctx.lineWidth=Math.max(.5,rs*.055);
+      ctx.beginPath(); ctx.moveTo(rs*.72,-rs*.33); ctx.bezierCurveTo(rs+amp,-rs*.4,rs+amp,rs*.32,rs*.73,rs*.38); ctx.stroke();
+    }
+    ctx.restore();
     ctx.globalCompositeOperation = 'source-over';
     const kS = (Math.round(rs*2)/2).toFixed(1); if (GX.soareK !== kS+dpr) { GX.soareImg = gxSoare(+kS, Math.min(Math.max(dpr*1.25, 2), 3.5)); GX.soareK = kS+dpr; }
     ctx.save(); ctx.translate(cx,cy); ctx.rotate(t*0.03); if (GX.soareImg.width) ctx.drawImage(GX.soareImg, -rs, -rs, rs*2, rs*2); ctx.restore();
-    const rT = (9+17)*k0; ctx.beginPath(); ctx.arc(cx,cy,rT+1,0,6.283); ctx.setLineDash([2,4]); ctx.strokeStyle = etfW >= D.pr.tintaETF-0.1 ? 'rgba(126,226,200,.95)' : 'rgba(255,235,200,.4)'; ctx.lineWidth=1; ctx.stroke(); ctx.setLineDash([]);
-    if (st.sel==='ETF') { ctx.beginPath(); ctx.arc(cx,cy,rT+8,0,6.283); ctx.strokeStyle='#fff'; ctx.setLineDash([2,3]); ctx.stroke(); ctx.setLineDash([]); }
+    const rT = gxRazaETF(D.pr.tintaETF)*S0;
+    if (rT>=rs-1) { ctx.beginPath(); ctx.arc(cx,cy,rT+1,0,6.283); ctx.setLineDash([2,4]); ctx.strokeStyle = etfW>=D.pr.tintaETF ? '#7ee2c8e8' : '#ffebc090'; ctx.lineWidth=1; ctx.stroke(); ctx.setLineDash([]); }
+    if (st.sel==='ETF'&&!st.concentrare) { ctx.beginPath(); ctx.arc(cx,cy,Math.max(rs,rT)+7,0,6.283); ctx.strokeStyle='#eedcff'; ctx.setLineDash([2,3]); ctx.stroke(); ctx.setLineDash([]); }
     GX.stea = { x:cx, y:cy, r:rs };
     D.orb.forEach(o=>orbita(o,true)); P_.filter(x=>x.q.z>=0).sort((a,b)=>a.q.z-b.q.z).forEach(planeta);
     // ziua depunerii: stele căzătoare de jos spre ce ai cumpărat (spre soare, dacă ai cumpărat ETF)
@@ -4054,8 +4167,8 @@ function galaxie(){
           const g = ctx.createRadialGradient(mx,my,0,mx,my,9); g.addColorStop(0,'#ffffff'); g.addColorStop(0.35,'#fde68aee'); g.addColorStop(1,'#fde68a00'); ctx.globalAlpha=1; ctx.fillStyle=g; ctx.beginPath(); ctx.arc(mx,my,9,0,6.283); ctx.fill(); }
         else { const u=(f-1)/0.7; ctx.beginPath(); ctx.arc(tx,ty,tr+3+u*18,0,6.283); ctx.strokeStyle='#fde68a'; ctx.globalAlpha=Math.max(0,0.9*(1-u)); ctx.lineWidth=2; ctx.stroke(); }
         ctx.globalAlpha=1; });
-      if ($('gxd') && !st.rel) $('gxd').innerHTML = viu ? `Investiția de azi: <b>${esc(st.met.tinte.map(s=>s.replace(/\..*$/,'')).join(', '))}</b>` : '';
-      if (!viu) { st.met = null; setTimeout(()=>{ if ($('gxd') && !GX.st?.rel) $('gxd').textContent=''; }, 1800); } }
+      if ($('gxd')) $('gxd').textContent = viu ? 'Creștere de poziție detectată · '+st.met.tinte.map(s=>s.replace(/\..*$/,'')).join(', ') : '';
+      if (!viu) st.met = null; }
     // numele: fiecare planetă își are numele. Se încearcă sub ea, deasupra, în dreapta, în stânga; se alege primul loc care nu
     // acoperă alt nume, altă planetă sau soarele (dacă niciunul nu e liber, cel cu cea mai mică suprapunere)
     const puse = [], MT = GX.mt || (GX.mt = new Map()); ctx.font = '600 10px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -4084,8 +4197,8 @@ function galaxie(){
   GX.io?.disconnect(); GX.viz = true; GX.atins = performance.now(); GX.ult = 0;
   GX.io = new IntersectionObserver(([e])=>{ GX.viz = e.isIntersecting; if (GX.viz && !GX.on && cv.isConnected && VIEW==='analiza' && !document.hidden) { GX.on=true; GX.ult=0; GX.atins=performance.now(); GX.raf=requestAnimationFrame(cadru); } });
   GX.io.observe(cv);
-  GX.raf = requestAnimationFrame(cadru);
   gxInfo();
+  cadru(performance.now());
 }
 function gxPozitieLa(x, y, planete, etichete, stea){
   const dist = p => Math.hypot(p.q.x-x, p.q.y-y);
@@ -4101,22 +4214,39 @@ function gxAtinge(e){
   st.alegere = true;
   const hit = gxPozitieLa(x, y, GX.cadru || [], GX.etichete || [], GX.stea);
   // prima atingere alege planeta (vezi RSI, sectorul, dividendele); a doua intră în ea: zoom și fișa acțiunii
-  if (hit && st.sel===hit.p.symbol) { const c = sectorInfo(hit.p.tema).c; zoomPlaneta(r.left+hit.q.x, r.top+hit.q.y, Math.max(hit.r,8), c.startsWith('--')?`var(${c})`:c, hit.p.symbol); return; }
+  if (hit && !st.concentrare && st.sel===hit.p.symbol) { const c = sectorInfo(hit.p.tema).c; zoomPlaneta(r.left+hit.q.x, r.top+hit.q.y, Math.max(hit.r,8), c.startsWith('--')?`var(${c})`:c, hit.p.symbol); return; }
   const stea = GX.stea && Math.hypot(x-GX.stea.x,y-GX.stea.y) <= GX.stea.r+5;
   gxSelecteaza(hit?.p.symbol || (stea ? 'ETF' : ''));
 }
 function gxSelecteaza(symbol){
+  GX.sel = symbol || null;
+  GX.concentrare = false;
   if (!GX.st) return;
   GX.st.alegere = true;
-  GX.st.sel = GX.sel = symbol || null;
+  GX.st.sel = GX.sel;
+  GX.st.concentrare = false;
   if (symbol) vib();
   gxInfo(); if (!GX.on) GX.cadruF?.(performance.now());
 }
 function gxInfo(){
   const el=$('gxi'); if (!el) return; const s=GX.st?.sel;
   const selector=$('gxPozitie'); if (selector) selector.value = [...selector.options].some(o=>o.value===s) ? s : '';
+  $('gxp')?.setAttribute('aria-pressed',String(!!GX.st?.concentrare));
+  if (GX.st?.concentrare) {
+    const sectoare = GX.D.orb.filter(o=>o.plin).sort((a,b)=>b.pondere-a.pondere);
+    const pozitii = GX.D.pl.filter(o=>o.p.pondere>GX.D.pr.maxActiune).sort((a,b)=>b.p.pondere-a.p.pondere);
+    el.innerHTML = `<b>Concentrare</b><div class="gx-conc">
+      ${sectoare.map(o=>`<div><b>${esc(o.n)} · ${nf(o.pondere,1)}%</b><small>Plafon ${nf(GX.D.pr.maxTema,1)}% · +${nf(o.pondere-GX.D.pr.maxTema,1)} p.p.</small><small>${GX.D.pl.filter(p=>p.o===o).sort((a,b)=>b.p.pondere-a.p.pondere).map(p=>esc(p.p.symbol)+' '+nf(p.p.pondere,1)+'%').join(' · ')}</small></div>`).join('')}
+      ${pozitii.length?`<div><b>Poziții peste ${nf(GX.D.pr.maxActiune,1)}%</b><small>${pozitii.map(o=>esc(o.p.symbol)+' '+nf(o.p.pondere,1)+'%').join(' · ')}</small></div>`:''}
+      ${!sectoare.length&&!pozitii.length?'<span class="sub">Nicio poziție sau sector peste plafoane.</span>':''}</div>`;
+    return;
+  }
   if (!s) { const prim = SNAP.pozitii.find(p=>!p.virtual && !p.etf); if (prim && GX.st && !GX.st.alegere) { GX.st.sel = GX.sel = prim.symbol; gxInfo(); return; } el.innerHTML = `<span class="sub">${gxEchilibru()} Glisează lateral pentru a roti harta. Atinge o planetă sau simbolul ei pentru detalii.</span>`; return; }
-  if (s==='ETF') { const e=SNAP.pozitii.filter(p=>p.etf), w=e.reduce((a,p)=>a+p.pondere,0), D=GX.D; el.innerHTML = `<b>Soarele: ETF-ul de bază</b><span class="sub"> ${S.privat?'•••':nf(SNAP.totalRON,0)} lei · azi <span class="${cls(D?.ziP)}">${sg(D?.ziP,1)}%</span> · ETF-uri ${nf(w,1)}%, ținta ta e ${P().tintaETF}%</span>`; return; }
+  if (s==='ETF') {
+    const w=GX.D.etfP, tinta=GX.D.pr.tintaETF, diferenta=tinta-w;
+    el.innerHTML = `<b>ETF-uri · ${nf(w,1)}%</b><span class="sub">Ținta ta este ${nf(tinta,1)}% · ${diferenta>0?`mai ai ${nf(diferenta,1)} puncte procentuale`:'țintă atinsă'}</span>`;
+    return;
+  }
   const p = SNAP.pozitii.find(x=>x.symbol===s); if (!p) return;
   const m = MISC(p), u = sem(p);
   const rsi = p.ind?.rsi, nl = SNAP.dividende?.luni?.[p.symbol]?.length || 0, sp = p.etf ? null : SNAP.teme?.[p.tema];
@@ -4133,7 +4263,14 @@ function gxEchilibru(){
   const o = peste.length ? `Orbita <b class="ink2">${esc(peste[0][0])}</b> e roșie: ${nf(peste[0][1],0)}%, plafonul tău e ${pr.maxTema}%${peste.length>1?` (încă ${peste.length-1} peste plafon)`:''}.` : 'Nicio orbită peste plafon.';
   return `${o} Soarele (ETF-urile) are ${nf(etf,0)}% din portofoliu, ținta ta e ${pr.tintaETF}%.`;
 }
-function gxReluare(){ if (!GX.st) return; vib(); GX.st.rel = { t0: performance.now() }; GX.atins = performance.now(); $('gxp')?.classList.add('on'); if (!GX.on) { GX.on=true; GX.raf=requestAnimationFrame(GX.cadruF); } }
+function gxConcentrare(){
+  GX.concentrare = !GX.concentrare;
+  if (!GX.st) return;
+  GX.st.concentrare = GX.concentrare;
+  GX.atins = performance.now();
+  vib(); gxInfo();
+  if (!GX.on) GX.cadruF?.(performance.now());
+}
 addEventListener('resize', ()=>{ if (GX.on && $('gxc')) GX.marime?.(); });
 document.addEventListener('visibilitychange', ()=>{ if (!document.hidden && VIEW==='analiza' && $('gxc') && !GX.on) galaxie(); });
 
@@ -4312,7 +4449,7 @@ function md(t){
 // Raportul de dimineață, ca o revistă: antet cu data și timpul de citit, cuprins, apoi fiecare secțiune într-un card cu iconița ei.
 // „Pe scurt” = puncte numerotate; „Semnale” = câte un card pe acțiune, cu sigla și semnalul colorat; procentele ies în evidență.
 // Textul vine din raport (markdown simplu) și trece prin esc() înainte de orice formatare: nimic din el nu devine cod.
-const RAP_SEC = [[/pe scurt/i,'bec','--acc'],[/semnal/i,'puls','--opor'],[/plan/i,'lista','--pos'],[/știri|stiri/i,'glob','--acc2'],[/risc/i,'scut','--warn'],[/urmărit|urmarit|calendar/i,'calendar','--s4']];
+const RAP_SEC = [[/pe scurt/i,'bec','--acc'],[/semnal/i,'puls','--opor'],[/plan/i,'lista','--pos'],[/știri|stiri/i,'glob','--acc2'],[/mișcarea/i,'puls','--acc'],[/risc/i,'scut','--warn'],[/urmărit|urmarit|calendar/i,'calendar','--s4']];
 const RAP_SEMN = [[/verific/i,'--verifica'],[/reechilibr/i,'--warn'],[/aștept|astept/i,'--asteapta'],[/nu mai adăuga/i,'--warn'],[/adaugă|cumpăr|reducere|oportunit/i,'--pos'],[/păstr/i,'--pastreaza']];
 function rapInl(s){ // s e deja trecut prin esc()
   return s.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')
@@ -4340,15 +4477,16 @@ function raportZiHTML(t){
   // v0.48: „Pe scurt” stă deschis; restul secțiunilor se strâng într-un rând cu o previzualizare. Atingi și se deschid.
   const strans = cuv > 120, prev = s => { const x = (s.l.find(l=>item(l).li) || s.l[0] || ''), o = item(x).x.replace(/\*\*/g,'').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1'); return o.length > 72 ? o.slice(0,70).replace(/\s+\S*$/,'').replace(/[.,:;!?]+$/,'')+'…' : o; };
   const card = (s, n) => { const [, ic0, k] = RAP_SEC.find(([re]) => re.test(s.t)) || [0,'raport','--acc']; let i = 0;
-    const pliat = strans && s.t && !/pe scurt/i.test(s.t), cnt = s.l.filter(l=>item(l).li).length||'';
-    const cap = s.t ? (pliat
-      ? `<button class="rp-ch rp-tg" aria-expanded="false" data-c="${A('rapComuta', n)}"><span class="rp-ic">${ic(ic0)}</span><span class="rp-ht"><h3>${s.t}</h3><small>${prev(s)}</small></span><span class="rp-cnt num">${cnt}</span><span class="rp-sg" aria-hidden="true">›</span></button>`
+    const cnt = s.l.filter(l=>item(l).li).length||'', comutabil = strans && s.t && !/pe scurt/i.test(s.t);
+    const stiri = /știri|stiri/i.test(s.t), pliat = comutabil && !(stiri && s.l.some(l=>/\]\(https:\/\//.test(l)));
+    const cap = s.t ? (comutabil
+      ? `<button class="rp-ch rp-tg" aria-expanded="${String(!pliat)}" data-c="${A('rapComuta', n)}"><span class="rp-ic">${ic(ic0)}</span><span class="rp-ht"><h3>${s.t}</h3><small>${prev(s)}</small></span><span class="rp-cnt num">${cnt}</span><span class="rp-sg" aria-hidden="true">›</span></button>`
       : `<div class="rp-ch"><span class="rp-ic">${ic(ic0)}</span><h3>${s.t}</h3><span class="rp-cnt num">${cnt}</span></div>`) : '';
     return `<section class="rp-card${pliat?' pliat':''}" id="rps${n}" style="--k:var(${k})">${cap}
       <div class="rp-body">${s.l.map(l => { const o = item(l); return o.li ? corp(o.x, i++, s) : `<p class="rp-p">${rapInl(o.x)}</p>`; }).join('')}</div></section>`; };
   return `<article class="rp cel-report"><div class="rp-hero"><span class="rp-kick">Raportul de dimineață</span><h2>${titlu || 'Raport'}</h2><div class="rp-meta"><span>${esc(etichetaDataRaport(t))}</span><span>${min} ${min===1?'minut':'minute'} de citit</span><span>${sec.length} ${sec.length===1?'secțiune':'secțiuni'}</span></div>
     ${sec.some(s=>s.t) ? `<div class="rp-toc" data-noswipe>${sec.map((s,n) => s.t ? `<button data-c="${A('rapSari', n)}">${s.t}</button>` : '').join('')}</div>` : ''}</div>
-    ${sec.map(card).join('')}<div class="rp-foot">Raportul e scris din datele analizei și din știrile zilei. Decizia îți aparține. Nu e consultanță financiară.</div></article>`;
+    ${sec.map(card).join('')}<div class="rp-foot">Datele portofoliului sunt din analiza indicată. Articolele afișează sursa și legătura disponibilă. Decizia îți aparține.</div></article>`;
 }
 function rapComuta(n){ const e = $('rps'+(+n)); if (!e) return; const des = e.classList.toggle('pliat') === false; e.querySelector('.rp-tg')?.setAttribute('aria-expanded', String(des)); vib(); if (des) rapSari(n); }
 function rapSari(n){ const e = $('rps'+(+n)), sh = e?.closest('.sheet'); if (!e || !sh) return; e.classList.remove('pliat'); e.querySelector('.rp-tg')?.setAttribute('aria-expanded','true'); sh.scrollTo({ top: sh.scrollTop + e.getBoundingClientRect().top - sh.getBoundingClientRect().top - 12, behavior: miscareRedusa() ? 'auto' : 'smooth' }); }
@@ -5419,10 +5557,10 @@ const CMD = Object.freeze(Object.assign(Object.create(null), {
   cautare, cautaAlege, ideeDeschide, comutaAuto, actualizeazaAnaliza, copiazaWorkflow, go, termen, detaliu, deschideDetaliu, closeSheet, reincarca, actualizeaza, ruleaza, salveaza, raport, reincarcaRaport, verificare, vib,
   deblocheaza, deblocheazaAmprenta, uitatParola, stergeSeif, schimbaParola, aratăCheia, cheieNoua, cheieExistenta,
   activeazaAmprenta, dezactiveazaAmprenta, deconecteaza, copiaza, importJurnal, exportJurnal, jurnalTot, stergeJ, notaJurnal,
-  adaugaAlerta, stergeAlerta, sincronizeazaProfil, salveazaProfil, planFacut, glosar, refuzuri, decideETF, comutaPlan, comutaEtfToate, arataVerdict,
-  deschideLectie, arataModul, quiz, cautaTermen, deschideSect, gxReluare, avErr,
+  adaugaAlerta, stergeAlerta, sincronizeazaProfil, salveazaProfil, planFacut, extrasLunar, salveazaExtrasLunar, glosar, refuzuri, decideETF, comutaPlan, comutaEtfToate, arataVerdict,
+  deschideLectie, arataModul, quiz, cautaTermen, deschideSect, gxConcentrare, avErr,
   blocheazaAcum, blocheazaAnim, enterDeblocheaza, setCont, setPerioada, hartaRest, laboratorT212, t212Dom, t212Metoda, drepturiAutor, confirmaOprire, opresteUrgenta, pasiOprire, pornesteDinNou, alarmeVazute, activitateConfirmata, codConfirmat, pazaDetalii, t212Verificat, comutaPrivat, setViz, setSort, setTema, comutaPas,
-  detComuta, detNota, detAd, setFx, sumaPas, setSuma, orizontLive, setOrizont, tintaLive, setTinta, setImpartire, setAnaTab, comutaNout, comutaPastila, sanPlaneta, renuntaProfil, tinteFoaie, tinteLive, tintaAuto, salveazaTinte, selecteazaOrbitaPlan, alegeLunaRitm,
+  detComuta, detNota, detAd, setFx, sumaPas, setSuma, orizontLive, setOrizont, tintaLive, setTinta, setImpartire, setAnaTab, comutaNout, comutaPastila, sanPlaneta, renuntaProfil, tinteFoaie, tinteLive, tintaAuto, salveazaTinte, selecteazaOrbitaPlan, alegeLunaRitm, alegeScenariu,
   dupaInchidere, inchideSiRedeseneaza, quizAlege, quizUrm, alegeFisier, stergeJConfirmat,
   exportSeif, alegeSeif, arataForta, arataRho, setAnRaport, ghidDU, exportDU,
   deschideLectiePotrivita, arataRecap, raspundeRecap, simulator, verificaInainte, verifRasp, verifGata,

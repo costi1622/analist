@@ -1,19 +1,20 @@
 {
- "versiune": "0.48.6",
+ "versiune": "0.48.7",
  "fisiere": {
-  "runner/analiza.js": "6a5fb6ecd92e1d4576142a923fc74db101eeb846e43bbb86fc07db0fef7e1ca6",
+  "runner/analiza.js": "ced0e7a55829761903b214d944972b058311e93f5540c9f30f8614d88e2b583c",
   "runner/anunta.js": "10f48bba7dbda5b1c0db0fccbba54f377227708c7ab29be1ff73baa7b1ce0f26",
-  "runner/config.js": "e0369f167b84b88ad397b615709f4e9a582a72e0e6706424c5a9e40b22a36773",
+  "runner/config.js": "115d5d65770984c4edb31dc5fef9e9555bb798f2bb7ddf29e6510572dcb92eb3",
   "runner/cripteaza-raport.js": "e35b232a888c02ed6815d7d8eb58e5bfd463325e366d58d2cb07d562158d8ff7",
   "runner/demo.js": "67ee40706017c44b121d22fe3f2055108110099632807988c6cc89fdedb3c3b9",
-  "runner/engine.js": "2ee1d3110a9ea4156cd9c91d76555b3b94ac723c87e17f220de10f916aaabe5a",
+  "runner/engine.js": "103208bd089b2376a24e8fe6e654da3d4116893a704783dbdd11a6181edbaa0f",
   "runner/fcm.js": "90f5017d2e25a12c37cfb65642ee1d33241df9293d7f974d2a2ae7b034d0437f",
   "runner/inflatie.js": "105d6c702d9e2fb7209de40178ebdfd48d6a88590403c81515ec69f3a9d19690",
   "runner/notificari.js": "b4539acd48757c4d599b591a08b8c7b2609bde5513288cd75491e17cdb1f5f6f",
   "runner/paza.js": "0d177d9b05b7db4ed84b4fc8879710e4946e2a8d01adafd4e1c7385df3ce68ed",
-  "runner/ruleaza.js": "9f905f373935fb57f96c9d81e2099b5a26906b7da6edbef39084325069242a60",
+  "runner/raport.js": "6f078a86b3a4c899aa0dd071514a42af3c557840cb35e3298e2ad5f74aa3a5a3",
+  "runner/ruleaza.js": "f236914d1f8458f6371eec78015c1e30bd5e8d052844e5b159b8e5def5ab0e15",
   "runner/seif.js": "bc263f6964949d200bad204c5f1ce6e48350850af2dbda5115cf06210c851a84",
-  "runner/sources.js": "b1ff2813c89316260e2dc85ada447acc58ae2266e1bd21c9f39e438397ae3990",
+  "runner/sources.js": "3e3e1aa4708f7b609da1ada01d57ee0c30cd7b6d26157cf8eba87094f38dfd16",
   "runner/stare.js": "e7a0f54e7c02eeff69f97ba231e551a6be01e021242d1c724da1bf971ac52464",
   "runner/tacute.js": "58a726cb8de44d533555fb3503cc47c693cf91bff68660a36d45497d044c5a8e",
   "runner/webpush.js": "c13c4ad1259e33e9f673f7e2176a8284d015bc546439d993baa3e354400b8b88",
@@ -23,7 +24,7 @@
   "actualizeaza.yml": "0ef946d42320a2a08fc6fa23a3d1ef663806811208609bb1ce735fd1e0d13b82",
   "analiza.yml": "47f1c022be09cccd64c4bcdea3fed7fe9546130d4c42e699738cde069b5827ac",
   "inflatie.yml": "076b9df9040ebdc44c553a485dc680eb0bf2c3c79815d04f2509e2514d0ef6a5",
-  "raport.yml": "2aef751314beb925da4b5d588df290f74542552a3caf73480678512da4fe1489",
+  "raport.yml": "8eb898897ba28af9b4885b37874f4d3dd2fd88b244f7276114fdb7cf278c8bce",
   "reia.yml": "eb77475f6ae7a42cb06355824c9c8df4fbb07df0d1926ee11004e3253e5e855d"
  }
 }

@@ -309,13 +309,17 @@ export async function t212Executii(env, stiute = new Set(), dela = null, maxPagi
   while (urm && pagini < maxPagini && !gata) {
     await t212Rand('orders', env); // limita Trading 212: 6 cereri pe minut
     const j = await getJSON(base + urm, { Authorization: auth }); pagini++;
-    for (const it of j.items || []) {
+    if (!Array.isArray(j?.items)) throw new Error('Istoricul Trading 212 nu conține execuțiile.');
+    for (const it of j.items) {
       const f = it.fill || {}, w = f.walletImpact || {}, o = it.order || {};
-      if (!f.filledAt) continue;
+      if (!it.fill) {
+        if (Number(o.filledQuantity)) throw new Error('Un ordin executat nu are datele execuției.');
+        continue;
+      }
+      if (!Number.isFinite(Date.parse(f.filledAt)) || f.id==null) throw new Error('O execuție nu are dată sau identificator.');
       if (stiute.has('t' + f.id)) { if (!dela) { gata = true; break; } continue; }
       const vanzare = /SELL/i.test(o.side || '') || (+f.quantity < 0) || (+o.filledQuantity < 0) || (+o.quantity < 0);
       const taxe = (w.taxes || []).map(t => ({ n: String(t.name || ''), v: Math.abs(+(t.quantity ?? t.amount ?? 0)) }));
-      if (!Number.isFinite(Date.parse(f.filledAt)) || f.id==null) continue;
       out.push({ id: 't' + f.id, data: ziBucuresti(new Date(f.filledAt)), symbol: t212Symbol(o.ticker || o.instrument?.ticker || ''), tip: vanzare ? 'vanzare' : 'cumparare', din: o.initiatedFrom || it.initiatedFrom || null,
         lei: Math.abs(+w.netValue || 0), monedaCont: w.currency || null,
         unitati: Number.isFinite(+f.quantity) && +f.quantity!==0 ? Math.abs(+f.quantity) : null,

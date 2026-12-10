@@ -450,6 +450,31 @@ export function bugetLunar(snap, luna, buget) {
   return {investit, ramas, estimat:masurat?.estimat ?? investit>0};
 }
 
+// Pentru alocare folosim doar un total cu acoperire explicită sau un extras verificat la data curentă.
+export function bugetVerificat(snap, azi, buget, extras = null) {
+  const luna = azi.slice(0,7);
+  const masurat = snap?.investitiiLunare?.luna === luna ? snap.investitiiLunare : null;
+  const generat = Date.parse(snap?.generat);
+  const dinExtras = extras?.data===azi && Number.isFinite(extras.lei) && extras.lei>=0
+    && Number.isFinite(generat) && Date.parse(extras.verificat)>=generat;
+  const automat = masurat?.data===azi && Number.isFinite(masurat.confirmatRON) && masurat.confirmatRON>=0
+    && Number.isFinite(masurat.lei) && masurat.confirmatRON===masurat.lei && masurat.estimat===false;
+  const investit = dinExtras ? extras.lei : automat ? masurat.confirmatRON : null;
+  const ramas = investit===null ? null : Math.max(0,Math.round((buget-investit)*100)/100);
+  return {investit,ramas,dinExtras,surse:masurat?.surse||[],data:masurat?.data||null};
+}
+
+// Suma rămasă în buget și banii pe care îi raportează brokerul sunt verificări diferite.
+export function acoperireAlocare(linie, plan, disponibil, acum = Date.now()) {
+  if (!linie || !Number.isFinite(linie.pret) || !(linie.pret>0) ||
+      !Number.isFinite(linie.unitati) || !(linie.unitati>0)) return 'cotatie';
+  const varsta = acum-Date.parse(disponibil?.la);
+  if (disponibil?.broker!==linie.broker || !Number.isFinite(disponibil.lei) ||
+      !(varsta>=0 && varsta<=3600000)) return 'sold';
+  const total = plan.filter(l=>l.broker===linie.broker).reduce((s,l)=>s+Math.round(l.suma*100),0);
+  return total<=Math.round(disponibil.lei*100) ? 'acoperita' : 'insuficient';
+}
+
 export function luniRitm(curenta) {
   const [an, luna] = curenta.split('-').map(Number);
   return Array.from({length:12}, (_,i)=>new Date(Date.UTC(an,luna-12+i,1)).toISOString().slice(0,7));
@@ -640,12 +665,15 @@ export function oportunitateIntraday(p, pret) {
 export function motivBlocareAlocare(p, profil, teme) {
   if (p.deVerificat) return 'Datele poziției trebuie verificate.';
   if (p.datePlanLipsa) return 'Lipsește un preț recent pentru acest instrument.';
+  if (!Number.isFinite(p.pondere) || p.pondere<0 || !Number.isFinite(p.valueRON) || p.valueRON<0) return 'Ponderea sau valoarea poziției nu este verificată.';
+  if (!Number.isFinite(p.tinta)) return 'Ținta poziției nu este disponibilă.';
   if (p.tinta<=0) return 'Ținta pentru această poziție este zero.';
-  if (!p.etf && ((teme[p.tema]||0)>=profil.maxTema || p.pondere>=profil.maxActiune)) return 'Poziția sau sectorul a atins plafonul.';
+  if (!p.etf && p.pondere>=profil.maxActiune) return `Ponderea poziției este ${fmt(p.pondere)}%. Plafonul pe poziție este ${fmt(profil.maxActiune)}%.`;
+  if (!p.etf && (teme[p.tema]||0)>=profil.maxTema) return `Sectorul „${p.tema}” are ${fmt(teme[p.tema])}%. Plafonul sectorului este ${fmt(profil.maxTema)}%.`;
   return '';
 }
 export function planLunar(pozitii, total, suma, profil = PROFIL) {
-  if (!(suma>0)) return [];
+  if (!Number.isFinite(total) || total<0 || !Number.isFinite(suma) || !(suma>0)) return [];
   const valori = Object.create(null), teme = Object.create(null);
   for (const p of pozitii) if (!p.etf && !p.virtual) {
     valori[p.tema] = (valori[p.tema]||0) + p.valueRON;
@@ -663,7 +691,7 @@ export function planLunar(pozitii, total, suma, profil = PROFIL) {
     const maxim = (pct, valoare) => pct>=100 ? l.suma : (pct/100*totalDupa-valoare)/(1-pct/100);
     const limita = p.etf ? l.suma : Math.min(l.suma,maxim(profil.maxActiune,p.valueRON),maxim(profil.maxTema,valori[p.tema]||0));
     const lei = Math.floor((limita+1e-8)*100)/100;
-    if (lei<pr.transaMinima) continue;
+    if (!Number.isFinite(lei) || lei<pr.transaMinima) continue;
     const b = p.brokers.find(x=>x.broker===profil.brokerPreferat) || p.brokers[0];
     if (!p.etf) valori[p.tema] = (valori[p.tema] || 0) + lei;
     const investit = sumaDupaComision(lei,b.broker,p.moneda);

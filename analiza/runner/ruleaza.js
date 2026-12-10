@@ -150,11 +150,14 @@ export function intrareRaport(s) {
     generat: s.generat, azi: s.azi, teme: s.teme, valute: s.valute, schimbari: s.schimbari || [],
     avertizari: s.totalRON > 0 ? avertizariPortofoliu({list:s.pozitii.filter(p=>!p.virtual), teme:s.teme, total:s.totalRON}, s.profil, {faraSuma:true}) : [],
     paza: s.paza ? { global: s.paza.global, simboluri: s.paza.simboluri } : null,
+    incomplet: !!s.incomplet,
+    etfP: s.pozitii.filter(p=>p.etf&&!p.virtual).reduce((a,p)=>a+p.pondere,0),
+    tintaETF: s.profil?.tintaETF ?? null, plafonPozitie: s.profil?.maxActiune ?? null, plafonSector: s.profil?.maxTema ?? null,
     planLunii: (() => { const k = s.profil?.contributieTipica, pl = s.planuri?.[k] || []; return pl.map(l => ({ symbol: l.symbol, ponderePct: +(l.suma / k * 100).toFixed(1) })); })(),
     orizontAni: s.profil?.orizontAni ?? null,
     pozitii: s.pozitii.filter(p=>!p.virtual).map(p => ({ symbol: p.symbol, nume: p.name, tema: p.tema, etf: !!p.etf, pondere: +p.pondere.toFixed(1), tinta: +(p.tinta ?? 0).toFixed(1),
-      semnal: p.eticheta, motive: p.motive, atentie: p.atentie, oportunitate: p.oportunitate, rezultate: p.rezultate,
-      ind: p.ind ? { r1z: p.ind.r1z, r1l: p.ind.r1l, r3l: p.ind.r3l, rsi: p.ind.rsi, pesteMedia200: p.ind.sma200 ? p.ind.pret > p.ind.sma200 : null } : null })),
+      semnal: p.eticheta, motive: p.motive, atentie: p.atentie, oportunitate: p.oportunitate, rezultate: p.rezultate, deVerificat: !!p.deVerificat,
+      ind: p.ind ? { data:p.ind.data, r1z: p.ind.r1z, r1l: p.ind.r1l, r3l: p.ind.r3l, rsi: p.ind.rsi, pesteMedia200: p.ind.sma200 ? p.ind.pret > p.ind.sma200 : null } : null })),
   };
 }
 

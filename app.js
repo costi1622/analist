@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.67.9';
+const APP_VER = '0.68.0';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -3891,7 +3891,7 @@ const tile = (k, ico, titlu, val, sub, viz='', lat='') => `<button class="tile $
 const GX = { on:false, raf:0 };
 function galaxieHTML(){
   const optiuni = [...new Set(SNAP.pozitii.filter(p=>!p.virtual && !p.etf).map(p=>p.symbol))].sort((a,b)=>a.localeCompare(b));
-  return `<div class="gx" data-noswipe><div class="gx-scena"><div class="gx-cer" aria-hidden="true"></div><canvas id="gxc" aria-label="Harta portofoliului: soarele reprezintă ETF-urile, planetele sunt acțiunile, orbitele sunt sectoarele"></canvas></div>
+  return `<div class="gx" data-noswipe><div class="gx-scena"><div class="gx-cer" aria-hidden="true"></div><canvas id="gxbg" aria-hidden="true"></canvas><canvas id="gxc" aria-label="Harta portofoliului: soarele reprezintă ETF-urile, planetele sunt acțiunile, orbitele sunt sectoarele"></canvas></div>
     <div class="gxtop"><label for="gxPozitie">Poziție</label><select id="gxPozitie" aria-label="Alege o poziție pe hartă" data-ch="${A('gxSelecteaza','$val')}"><option value="">Alege o poziție</option><option value="ETF">ETF-uri</option>${optiuni.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select><span class="gxd" id="gxd"></span><button class="gxb" id="gxp" type="button" aria-pressed="false" aria-controls="gxi" data-c="${A('gxConcentrare')}">${ic('scut')}<span>Concentrare</span></button></div>
     </div>`;
 }
@@ -3907,6 +3907,14 @@ function gxZgomot(seed){
 // familiile de planete, pe sectoare (după mărimea sectorului); în același sector, fiecare acțiune primește alt tip
 const GX_FAM = [['jupiter','fierbinte','saturn','gazalb','crem','bruma'], ['saturn','titan','crem'], ['neptun','gazalb'], ['uranus','bruma'], ['pamant','venus'], ['marte','mercur'], ['venus','titan'], ['mercur','marte']];
 const GX_ATM = { jupiter:[255,220,180], fierbinte:[255,170,120], saturn:[255,230,190], crem:[255,240,210], bruma:[200,230,210], gazalb:[130,170,255], titan:[255,190,120], neptun:[110,160,255], uranus:[170,230,240], pamant:[120,170,255], venus:[255,235,190], marte:[255,170,130], mercur:[220,220,220] };
+const gxHs = (x,y) => { const v = Math.sin(x*127.1+y*311.7)*43758.5453; return v-Math.floor(v); };
+// cratere: două scări, cu marginea ridicată și fundul mai întunecat (v0.68)
+function gxCrat(c, lon, lat, sd, forta){ let m = 0;
+  for (const sc of [9, 21]) { const X = lon*sc+sd, Y = lat*sc*1.3, ix = Math.floor(X), iy = Math.floor(Y);
+    for (let dx=-1; dx<=1; dx++) for (let dy=-1; dy<=1; dy++) { const cx = ix+dx, cy = iy+dy; if (gxHs(cx,cy) < .5) continue;
+      const ox = cx+.15+.7*gxHs(cx+7.1,cy), oy = cy+.15+.7*gxHs(cx,cy+3.3), rr = .16+.3*gxHs(cx+1.3,cy+9.7), d = Math.hypot(X-ox,Y-oy)/rr;
+      if (d < 1.3) m += (d < 1 ? -(1-d*d)*.55 : 0) + Math.exp(-((d-1)*(d-1))/.014)*.5; } }
+  const k = 1+m*forta; return [c[0]*k, c[1]*k, c[2]*k]; }
 function gxAlbedo(tip, fb, fb2, lon, lat, sd){
   const mix = (a,b,t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t];
   const benzi = (pal,k,turb) => { const v=lat*k+(fb(lon*1.6+sd,lat*5)-0.5)*turb, f=(Math.sin(v)*0.5+0.5)*(pal.length-1), i=Math.min(pal.length-2,f|0); return mix(pal[i],pal[i+1],f-i); };
@@ -3922,9 +3930,9 @@ function gxAlbedo(tip, fb, fb2, lon, lat, sd){
     case 'uranus': return mix([150,210,220],[196,236,238], fb(lon+sd,lat*4,3)*0.8);
     case 'venus': return mix([214,182,122],[246,228,176], fb(lon*1.5+fb2(lon,lat)*2+sd, lat*3, 4));
     case 'pamant': { const h=fb(lon*1.4+sd,lat*1.4); let c = h>0.55 ? mix([86,118,60],[150,128,84],(h-0.55)*4) : mix([14,44,110],[30,86,160],h*1.6); if (Math.abs(lat)>1.2) c=[236,242,248];
-      const nori = fb2(lon*2.2+3,lat*2.6); return nori>0.58 ? mix(c,[248,250,252],Math.min(1,(nori-0.58)*5)) : c; }
-    case 'mercur': return mix([104,100,96],[172,166,158], fb(lon*2.4+sd,lat*2.4));
-    default: { let c = mix([150,70,40],[214,120,72], fb(lon*1.8+sd,lat*1.8)); if (Math.abs(lat)>1.3) c = mix(c,[240,236,230],0.8); return c; }
+      return c; }
+    case 'mercur': return gxCrat(mix([104,100,96],[172,166,158], fb(lon*2.4+sd,lat*2.4)), lon, lat, sd, .5);
+    default: { let c = gxCrat(mix([150,70,40],[214,120,72], fb(lon*1.8+sd,lat*1.8)), lon, lat, sd, .32); if (Math.abs(lat)>1.3) c = mix(c,[240,236,230],0.8); return c; }
   }
 }
 // harta suprafeței (longitudine × latitudine), calculată o singură dată pe planetă; randarea unei fețe doar o citește
@@ -3933,31 +3941,41 @@ function gxHarta(tip, sd){ return GX.harti?.get(tip+'|'+sd.toFixed(2)) || null; 
 // hărțile se construiesc în fundal, rând cu rând, în felii de ~5 ms (fără sacadări); până sunt gata, planeta e un disc umbrit
 function gxHartaCere(tip, sd){
   const k = tip+'|'+sd.toFixed(2); GX.harti = GX.harti || new Map(); GX.hCoada = GX.hCoada || new Map(); if (GX.harti.has(k) || GX.hCoada.has(k)) return;
-  const MW = 512, MH = 256, d = new Uint8ClampedArray(MW*MH*3), fb = GX.zg1 || (GX.zg1 = gxZgomot(17)), fb2 = GX.zg2 || (GX.zg2 = gxZgomot(43)); let y = 0;
+  const MW = 512, MH = 256, d = new Uint8ClampedArray(MW*MH*3), fb = GX.zg1 || (GX.zg1 = gxZgomot(17)), fb2 = GX.zg2 || (GX.zg2 = gxZgomot(43)), pam = tip==='pamant', cm = pam ? new Uint8Array(MW*MH) : null, kl = pam ? new Uint8Array(MW*MH) : null; let y = 0;
   GX.hCoada.set(k, () => { const t0 = performance.now();
     for (; y<MH && performance.now()-t0 < 5; y++) { const la = (0.5 - (y+0.5)/MH)*Math.PI; for (let x=0; x<MW; x++) { const lo = ((x+0.5)/MW)*2*Math.PI - Math.PI, a = gxAlbedo(tip, fb, fb2, lo, la, sd), det = 0.92+0.16*fb2(lo*9+sd, la*9, 3), i = (y*MW+x)*3;
-      d[i] = a[0]*det; d[i+1] = a[1]*det; d[i+2] = a[2]*det; } }
-    if (y >= MH) { GX.harti.set(k, { d, MW, MH }); GX.hCoada.delete(k); return true; } return false; });
+      d[i] = a[0]*det; d[i+1] = a[1]*det; d[i+2] = a[2]*det;
+      if (pam) { const hh = fb(lo*1.4+sd, la*1.4), nr = fb2(lo*2.2+3, la*2.6); if (hh > .56 && Math.abs(la) < 1.15 && fb2(lo*26+sd, la*26) > .62) cm[y*MW+x] = 255; kl[y*MW+x] = nr > .54 ? Math.min(255, (nr-.54)*5.5*255) : 0; } } }
+    if (y >= MH) { GX.harti.set(k, { d, MW, MH, c: cm, k: kl }); GX.hCoada.delete(k); return true; } return false; });
   if (!GX.hRuleaza) { GX.hRuleaza = true; const pas = () => { const [k0, f] = GX.hCoada.entries().next().value || []; if (!f) { GX.hRuleaza = false; return; } f(); setTimeout(pas, 0); }; setTimeout(pas, 0); }
 }
 // o planetă randată pixel cu pixel, cu lumina venind din unghiul „ung” (soarele)
-function gxSfera(tip, sd, r, ung, px1 = 2, faza = 0){
+function gxSfera(tip, sd, r, ung, px1 = 2, faza = 0, inel = false){
   // px1 = pixeli reali pe punct (densitatea ecranului × 1,25): planeta se randează la rezoluția telefonului, nu mărită
   const Z = Math.ceil(r*2*px1)+2, o = document.createElement('canvas'); o.width = o.height = Z; const c = o.getContext('2d'), img = c.createImageData(Z,Z), R = Z/2-1;
-  const H = gxHarta(tip, sd); if (!H) return null; const atm = GX_ATM[tip] || [255,255,255], MW = H.MW, MH = H.MH, hd = H.d;
+  const H = gxHarta(tip, sd); if (!H) return null; const atm = GX_ATM[tip] || [255,255,255], MW = H.MW, MH = H.MH, hd = H.d, cm = H.c, kl = H.k;
   let L = [Math.cos(ung)*0.96, Math.sin(ung)*0.96, 0.28]; const ln = Math.hypot(...L); L = L.map(v=>v/ln); const til = 0.15, ct = Math.cos(til), stl = Math.sin(til);
+  const NR = [-.208,-.931,.300], crep = /^(pamant|venus|titan|neptun|uranus|gazalb)$/.test(tip), hv = [L[0],L[1],L[2]+1], hl = Math.hypot(...hv); hv[0]/=hl; hv[1]/=hl; hv[2]/=hl;
+  const dl = L[0]*NR[0]+L[1]*NR[1]+L[2]*NR[2];
   for (let py=0; py<Z; py++) for (let px=0; px<Z; px++) { const nx=(px+0.5-Z/2)/R, ny=(py+0.5-Z/2)/R, d2=nx*nx+ny*ny; if (d2>1) continue; const i=(py*Z+px)*4;
     const nz=Math.sqrt(1-d2), yy=ny*ct-nx*stl, xx=nx*ct+ny*stl, lo=Math.atan2(xx,nz), la=Math.asin(Math.max(-1,Math.min(1,-yy)));
-    const mx = (((lo+Math.PI)/(2*Math.PI)+faza)*MW|0)%MW, my = Math.min(MH-1, ((0.5-la/Math.PI)*MH)|0), j = (my*MW+mx)*3;
-    const dif=Math.max(0, nx*L[0]+ny*L[1]+nz*L[2]), lum=0.06+dif*1.08*(0.52+0.48*Math.sqrt(nz)), rim=Math.pow(1-nz,2.3)*Math.max(0,dif+0.16)*1.03;
-    img.data[i]=Math.min(255,hd[j]*lum+atm[0]*rim); img.data[i+1]=Math.min(255,hd[j+1]*lum+atm[1]*rim); img.data[i+2]=Math.min(255,hd[j+2]*lum+atm[2]*rim); const marg=(1-Math.sqrt(d2))*R; img.data[i+3]=marg<1?255*marg:255; }
+    const u0=(lo+Math.PI)/(2*Math.PI), mx = ((u0+faza)*MW|0)%MW, my = Math.min(MH-1, ((0.5-la/Math.PI)*MH)|0), j = (my*MW+mx)*3;
+    let cr=hd[j], cg=hd[j+1], cb=hd[j+2]; const mare = tip==='pamant' && cb > cr*1.5; let nor = 0;
+    if (kl) { const mx2 = ((u0+faza*1.35)*MW|0)%MW; nor = kl[my*MW+mx2]/255; if (nor>0) { const k=nor*.93; cr += (246-cr)*k; cg += (248-cg)*k; cb += (252-cb)*k; } }
+    const dif=Math.max(0, nx*L[0]+ny*L[1]+nz*L[2]), lum0=0.1+dif*1.04*(0.52+0.48*Math.sqrt(nz)), rim=Math.pow(1-nz,2.3)*Math.max(0,dif+0.16)*1.03;
+    let shad = 1; if (inel && Math.abs(dl) > .03) { const tt = -(nx*NR[0]+ny*NR[1]+nz*NR[2])/dl; if (tt > 0) { const hx=nx+tt*L[0], hy=ny+tt*L[1], hz=nz+tt*L[2], rr=Math.hypot(hx,hy,hz); if (rr > 1.34 && rr < 2.2) shad = .36; } }
+    const lum = lum0*shad; let rr_ = cr*lum+atm[0]*rim*shad, gg_ = cg*lum+atm[1]*rim*shad, bb_ = cb*lum+atm[2]*rim*shad;
+    if (crep) { const tw = Math.max(0, 1-Math.abs(dif-.12)/.16)*.3*shad, tc = tip==='pamant' ? [255,140,90] : tip==='venus'||tip==='titan' ? [255,200,120] : atm; rr_ += tc[0]*tw*.5; gg_ += tc[1]*tw*.5; bb_ += tc[2]*tw*.5; }
+    if (mare && nor < .3) { const sp = Math.pow(Math.max(0, nx*hv[0]+ny*hv[1]+nz*hv[2]), 80)*(1-nor*3)*shad; rr_ += 255*sp*.7; gg_ += 245*sp*.7; bb_ += 225*sp*.7; }
+    if (cm && cm[my*MW+mx] && dif < .12 && nor < .45) { const nite = (.12-dif)/.12*(1-nor*2.2); rr_ += 255*nite*.95; gg_ += 190*nite*.95; bb_ += 105*nite*.95; }
+    img.data[i]=Math.min(255,rr_); img.data[i+1]=Math.min(255,gg_); img.data[i+2]=Math.min(255,bb_); const marg=(1-Math.sqrt(d2))*R; img.data[i+3]=marg<1?255*marg:255; }
   c.putImageData(img,0,0); return o;
 }
 function gxSoare(rs, px1 = 2){
   const Z = Math.ceil(rs*2*px1)+2, o = document.createElement('canvas'); o.width = o.height = Z; const c = o.getContext('2d'), img = c.createImageData(Z,Z), R = Z/2-1, fb = GX.zg3 || (GX.zg3 = gxZgomot(77));
   for (let py=0; py<Z; py++) for (let px=0; px<Z; px++) { const nx=(px+0.5-Z/2)/R, ny=(py+0.5-Z/2)/R, d2=nx*nx+ny*ny; if (d2>1) continue; const i=(py*Z+px)*4;
     const nz=Math.sqrt(1-d2), ld=0.42+0.58*Math.pow(nz,0.6), gr=0.86+0.28*fb(nx*9,ny*9,4);
-    img.data[i]=Math.min(255,255*ld*gr); img.data[i+1]=Math.min(255,(150+95*nz)*ld*gr); img.data[i+2]=Math.min(255,(60+120*nz*nz)*ld*gr); img.data[i+3]=d2>0.97?255*(1-d2)/0.03:255; }
+    img.data[i]=Math.min(255,255*ld*gr); img.data[i+1]=Math.min(255,(196+58*nz)*ld*gr); img.data[i+2]=Math.min(255,(120+130*nz*nz)*ld*gr); img.data[i+3]=d2>0.97?255*(1-d2)/0.03:255; }
   c.putImageData(img,0,0); return o;
 }
 // Galaxia de fundal este o ilustrație. Discul luminos se pictează o dată și se deplasează separat de hartă.
@@ -3981,6 +3999,95 @@ function gxDisc(){
     const marime=.55+1.9*s*s*s; c.fillRect(x,y,marime,marime*1.65);
   }
   return img;
+}
+
+
+// ===== v0.68: fundal de galaxie randat live (WebGL). Spirală cu bară și patru brațe, benzi de praf, regiuni de stele noi, stele pe trei adâncimi.
+// Sistemul tău stă pe un braț mic, ca Soarele pe brațul Orion; galaxia se rotește foarte lent în jurul lui. Dacă WebGL lipsește, rămâne discul pictat.
+const GX_VS = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+const GX_FS = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 uR;uniform float uT;uniform float uS;uniform float uPhi;uniform float uTilt;uniform vec2 uPar;uniform float uDim;uniform vec3 uMood;
+float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+vec2 h2(vec2 p){return vec2(h(p),h(p+17.31));}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
+float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return s;}
+vec2 rot(vec2 p,float a){float c=cos(a),s=sin(a);return vec2(c*p.x-s*p.y,s*p.x+c*p.y);}
+vec3 tcol(float k){return mix(mix(vec3(.62,.72,1.),vec3(1.,.97,.92),smoothstep(0.,.45,k)),mix(vec3(1.,.97,.92),vec3(1.,.66,.4),smoothstep(.45,1.,k)),step(.45,k));}
+vec3 field(vec2 fc,float scale,float seed,float dens,float par){
+  vec2 q=fc/scale+uPar*par*uR.y/scale*.5+seed;vec2 i=floor(q),f=fract(q);
+  float r=h(i+seed);if(r>dens)return vec3(0.);
+  vec2 o=.2+.6*h2(i+seed*3.1);float d=length((f-o)*scale);
+  float m=pow(h(i*1.7+seed),5.);float sz=.55+1.3*m;
+  float tw=.82+.18*sin(uT*(.6+3.*h(i+9.))+h(i)*50.);
+  float a=exp(-d*d/(sz*sz))*(.25+1.3*m)*tw;
+  return tcol(h(i+4.4))*a;
+}
+void main(){
+  vec2 fc=gl_FragCoord.xy;
+  vec2 u=(fc-.5*uR)/uR.y;
+  vec2 pu=u+uPar*.03;
+  vec2 v=vec2(pu.x,pu.y/uTilt)*uS;
+  v=rot(v,uPhi);
+  vec2 g=v+vec2(.52,0.);
+  float r=length(g);
+  float a=atan(g.y,g.x);
+  float th=a-3.85*log(r/.68+.0001);
+  float arms=clamp(.5+.5*(.7*cos(2.*th)+.5*cos(4.*th)),0.,1.);
+  float armS=pow(arms,2.3)*smoothstep(.2,.4,r);
+  float armW=mix(armS,.3,smoothstep(.5,1.1,r)*.2);
+  float disc=exp(-r/.25);
+  float bulge=exp(-pow(r/.13,1.4))*1.5;
+  vec2 bq=rot(g,.4);
+  float bar=exp(-pow(abs(bq.x)/.26,3.)-pow(abs(bq.y)/.085,2.))*1.25;
+  float warp=fbm(g*5.+uT*.008);
+  float clump=fbm(g*12.+warp*2.);
+  float fine=fbm(g*34.+warp);
+  float lane=pow(.5+.5*cos(2.*th-.9),3.);
+  float dust=smoothstep(.42,.78,fbm(g*8.+3.))*lane*smoothstep(.08,.35,r);
+  float dust2=smoothstep(.5,.8,fbm(g*19.+11.))*smoothstep(.1,.5,r)*.5;
+  float stars=disc*(.12+1.55*armW)*(.5+.9*clump)*(.8+.4*fine);
+  vec2 sd=rot(g-vec2(.52,0.),-.3);
+  stars+=exp(-sd.y*sd.y/.0012-sd.x*sd.x/.02)*.85*(.6+clump);
+  vec3 armCol=mix(vec3(.5,.66,1.),vec3(.7,.58,1.),fbm(g*3.+7.));
+  armCol=mix(armCol,uMood,.16);
+  vec3 old=vec3(1.,.78,.5);
+  vec3 col=armCol*stars*1.25+old*(bulge+bar)*(.88+.24*clump)+old*disc*.16;
+  col*=1.-.8*dust;
+  col*=1.-.35*dust2*armW;
+  float hii=smoothstep(.7,.9,fbm(g*26.))*armW*disc*3.;
+  col+=vec3(1.,.36,.55)*hii;
+  float knots=smoothstep(.8,.95,fbm(g*40.+5.))*armW*disc*2.;
+  col+=vec3(.55,.7,1.)*knots;
+  col=1.-exp(-col*1.65);
+  col*=smoothstep(1.3,.95,r);
+  col*=uDim;
+  vec3 sf=field(fc,11.,1.,.16,.2)+field(fc,19.,5.,.12,.5)+field(fc,34.,9.,.09,1.)*1.2;
+  float inG=(stars*1.5+bulge)*.55;
+  col+=sf*(.7+inG);
+  vec3 neb=vec3(.22,.12,.34)*fbm(u*3.+uPhi*.2+vec2(4.))*.14+vec3(.08,.16,.3)*fbm(u*2.2-7.)*.12;
+  col+=neb*uDim;
+  col+=(h(fc)-.5)/180.;
+  col=max(col,0.);
+  float al=clamp(max(col.r,max(col.g,col.b)),0.,1.);
+  gl_FragColor=vec4(min(col,al),al);
+}`;
+function gxBgInit(cv){
+  try {
+    const gl = cv.getContext('webgl', { premultipliedAlpha:true, antialias:false, alpha:true, powerPreference:'low-power' }); if (!gl) return null;
+    const mk = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error('shader'); return o; };
+    const pr = gl.createProgram(); gl.attachShader(pr, mk(gl.VERTEX_SHADER, GX_VS)); gl.attachShader(pr, mk(gl.FRAGMENT_SHADER, GX_FS)); gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error('link');
+    gl.useProgram(pr); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    const U = {}; ['uR','uT','uS','uPhi','uTilt','uPar','uDim','uMood'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
+    return { cv, size(W, H, dpr){ const q = Math.min(dpr, 2) * .55; cv.width = Math.max(2, Math.round(W*q)); cv.height = Math.max(2, Math.round(H*q)); },
+      draw(t, phi, tilt, par, dim, mood, zoom){ gl.viewport(0, 0, cv.width, cv.height); gl.uniform2f(U.uR, cv.width, cv.height); gl.uniform1f(U.uT, t); gl.uniform1f(U.uS, zoom||2.05); gl.uniform1f(U.uPhi, phi); gl.uniform1f(U.uTilt, tilt);
+        gl.uniform2f(U.uPar, par[0], par[1]); gl.uniform1f(U.uDim, dim); gl.uniform3f(U.uMood, mood[0], mood[1], mood[2]); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } };
+  } catch (e) { return null; }
 }
 
 const gxRazaETF = p => (9+17*Math.sqrt(Math.max(p,0)/50))/170;
@@ -4044,20 +4151,19 @@ function galaxie(){
     sel: GX.sel ?? null, concentrare:!!GX.concentrare, drag: null, met: null };
   if (D.dep?.tinte.length && S.gxDep !== D.dep.cheie && !calm) { st.met = { t0: performance.now()+900, tinte: D.dep.tinte }; S.gxDep = D.dep.cheie; save(); }
   Object.assign(GX, { on:true, D, st }); GX.sfere = GX.sfere || new Map();
-  const ctx = cv.getContext('2d'), disc = GX.disc ||= gxDisc();
+  const ctx = cv.getContext('2d'); let disc = GX.disc || null;
   let W=0, H=0, dpr=1;
-  const rS = gxRng(90001), stele = Array.from({length:124},()=>({
-    x:rS(), y:rS(), r:rS()*.86+.16, f:rS()*6.28, z:rS(), c:rS()<.22?'#ffdab8':'#c6daff'
-  }));
-  const marime = () => { const r=cv.getBoundingClientRect(); dpr=Math.min(devicePixelRatio||1,3); W=r.width; H=r.height; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); };
-  marime(); GX.marime = marime;
+  const rS = gxRng(90001), SPEC = ['#fff4e8','#fff4e8','#f8f7ff','#f8f7ff','#cad8ff','#9bb0ff','#ffd2a1','#ffd2a1','#ffad6e'], stele = Array.from({length:96},()=>{ const m = Math.pow(rS(),3);
+    return { x:rS(), y:rS(), r:.5+m*1.7, f:rS()*6.28, z:rS(), c:SPEC[(rS()*SPEC.length)|0], m }; });
+  const marime = () => { const r=cv.getBoundingClientRect(); dpr=Math.min(devicePixelRatio||1,3); W=r.width; H=r.height; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); GX.bg?.size(W, H, dpr); };
+  marime(); GX.marime = marime; GX.bg = gxBgInit($('gxbg')); if (GX.bg) { GX.bg.size(W, H, dpr); $('gxbg').style.opacity = 1; } else if ($('gxbg')) $('gxbg').style.display = 'none';
   // planetele randate se păstrează (24 de unghiuri de lumină × mărime); pe cadru se randează noi doar cât încape în ~6 ms,
   // restul folosesc între timp cel mai apropiat unghi deja randat (nu se vede diferența, iar animația nu sacadează)
-  const sfera = (x, r, ung, buget, rot) => { const px1 = Math.min(Math.max(dpr*1.25, 2), 3.5), rr = Math.round(r*2)/2, b = (Math.round((ung+Math.PI)/(Math.PI/12))%24), baza = `${x.tip}|${x.sd.toFixed(2)}|${rr}|${px1}|${rot}|`, k = baza+b;
+  const sfera = (x, r, ung, buget, rot) => { const px1 = Math.min(Math.max(dpr*1.25, 2), 3.5), rr = Math.round(r*2)/2, b = (Math.round((ung+Math.PI)/(Math.PI/12))%24), inl = x.p.pondere > D.pr.maxActiune, baza = `${x.tip}${inl?'R':''}|${x.sd.toFixed(2)}|${rr}|${px1}|${rot}|`, k = baza+b;
     let s = GX.sfere.get(k); if (s) return s;
     if (performance.now() > buget.pana && buget.facute > 0) { let best = null, bd = 99; for (const [kk,v] of GX.sfere) if (kk.startsWith(baza)) { const d = Math.min(Math.abs(+kk.slice(baza.length)-b), 24-Math.abs(+kk.slice(baza.length)-b)); if (d < bd) { bd = d; best = v; } } return best; }
     if (!gxHarta(x.tip, x.sd)) { gxHartaCere(x.tip, x.sd); return null; }
-    buget.facute++; s = gxSfera(x.tip, x.sd, rr, b*Math.PI/12-Math.PI, px1,rot/12);
+    buget.facute++; s = gxSfera(x.tip, x.sd, rr, b*Math.PI/12-Math.PI, px1, rot/12, inl);
     if (GX.sfere.size>=480) GX.sfere.delete(GX.sfere.keys().next().value);
     GX.sfere.set(k, s); return s; };
   function cadru(now){
@@ -4076,16 +4182,18 @@ function galaxie(){
     ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,cv.width,cv.height);
     ctx.setTransform(dpr,0,0,dpr,0,0); ctx.imageSmoothingQuality = 'high';
     const ax = calm ? 0 : Math.sin(st.yaw*.45)*W*.065, ay = calm ? 0 : (st.tilt-.58)*H*.22;
-    ctx.globalAlpha = st.concentrare ? .46 : .78;
+    if (GX.bg) { const mh = cssv('--m2') || '#16c6b0', mc = mh.length===7 ? [parseInt(mh.slice(1,3),16)/255, parseInt(mh.slice(3,5),16)/255, parseInt(mh.slice(5,7),16)/255] : [.4,.6,.9];
+      GX.bg.draw(t, t*.02 + st.yaw*.15, .42 + .2*Math.min(1,Math.max(0,(st.tilt-.5)/.4)), [st.drag||calm ? 0 : Math.sin(st.yaw*.45)*.5, (st.tilt-.58)*.8], st.concentrare ? .55 : 1, mc, W/H < 1.25 ? 1.75 : 1.3); }
+    else { if (!disc) disc = GX.disc = gxDisc(); ctx.globalAlpha = st.concentrare ? .46 : .78;
     ctx.globalCompositeOperation = 'screen';
     ctx.drawImage(disc,-W*.09+ax*.28,-H*.08+ay*.3,W*1.18,H*1.16);
-    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalCompositeOperation = 'source-over'; }
     for (const s of stele) {
-      ctx.fillStyle=s.c;
-      ctx.globalAlpha=(.2+s.z*.38)*(.84+.16*Math.sin(t*.43+s.f));
-      const x=s.x*W+ax*s.z, y=s.y*H+ay*s.z;
-      ctx.fillRect(x,y,s.r*1.4,s.r*1.4);
-      if (s.z>.97) { ctx.globalAlpha*=.25; ctx.fillRect(x-2,y+.3,s.r+4,.65); ctx.fillRect(x+.3,y-2,.65,s.r+4); }
+      const x=((s.x*W+ax*s.z+(calm?0:t*(.8+s.z*2.4)))%W+W)%W, y=s.y*H+ay*s.z, tw=.8+.2*Math.sin(t*(.5+s.z)+s.f);
+      ctx.fillStyle=s.c; ctx.globalAlpha=(.3+s.z*.5)*tw*(.55+.45*s.m*1.6>1?1:.55+.45*s.m*1.6);
+      ctx.beginPath(); ctx.arc(x,y,s.r*.62,0,6.283); ctx.fill();
+      if (s.m>.62) { const R=s.r*5, g=ctx.createRadialGradient(x,y,0,x,y,R); g.addColorStop(0,s.c); g.addColorStop(1,'#0000'); ctx.globalAlpha=.22*tw; ctx.fillStyle=g; ctx.fillRect(x-R,y-R,R*2,R*2);
+        ctx.globalAlpha=.3*tw; ctx.fillStyle=s.c; ctx.fillRect(x-R*1.5,y-.3,R*3,.6); ctx.fillRect(x-.3,y-R*1.5,.6,R*3); }
     }
     ctx.globalAlpha=1;
     const selT = !st.concentrare && st.sel && st.sel!=='ETF' ? D.pl.find(o=>o.p.symbol===st.sel)?.o.n : null;
@@ -4103,6 +4211,11 @@ function galaxie(){
     const buget = { pana: performance.now()+6, facute: 0 }; const ET = [];
     const inel = (o, fata) => { for (let k=0;k<11;k++) { const f=1.3+k*0.09; if (f>1.84 && f<1.95) continue; const al=(0.3+0.35*Math.abs(Math.sin(k*1.7)))*(fata?1:0.8);
       ctx.beginPath(); ctx.ellipse(o.q.x,o.q.y,o.r*f,o.r*f*0.3,-0.22,fata?0:Math.PI,fata?Math.PI:6.283); ctx.strokeStyle=`rgba(${210+k*2},${190+k*2},${150+k*4},${al})`; ctx.lineWidth=o.r*0.09; ctx.stroke(); } };
+    const sombraInel = (o, fata, ug) => { const { q, r } = o, ca = Math.cos(.22), sa = Math.sin(.22), sx = Math.cos(ug), sy = Math.sin(ug), px_ = sx*ca-sy*sa, py_ = (sx*sa+sy*ca)/.3, ang = Math.atan2(-py_, -px_);
+      ctx.save(); ctx.translate(q.x,q.y); ctx.rotate(-.22); ctx.scale(1,.3);
+      ctx.beginPath(); ctx.rect(-r*3, fata ? 0 : -r*3, r*6, r*3); ctx.clip();
+      ctx.beginPath(); ctx.arc(0,0,r*2.25,0,6.2832); ctx.arc(0,0,r*1.3,0,6.2832,true); ctx.clip();
+      ctx.rotate(ang); const g = ctx.createLinearGradient(0,-r,0,r); g.addColorStop(0,'rgba(2,3,12,0)'); g.addColorStop(.16,'rgba(2,3,12,.74)'); g.addColorStop(.84,'rgba(2,3,12,.74)'); g.addColorStop(1,'rgba(2,3,12,0)'); ctx.fillStyle = g; ctx.fillRect(0,-r,r*3.4,r*2); ctx.restore(); };
     const planeta = o => { const { q, r } = o; if (!(isFinite(r) && r>0 && isFinite(q.x) && isFinite(q.y))) return;
       const atm = o.rsi>=70 ? '255,150,70' : o.rsi!=null && o.rsi<=30 ? '125,211,252' : null;
       if (atm) { const g=ctx.createRadialGradient(q.x,q.y,r*0.9,q.x,q.y,r*2.2); g.addColorStop(0,`rgba(${atm},.45)`); g.addColorStop(1,`rgba(${atm},0)`); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(q.x,q.y,r*2.2,0,6.283); ctx.fill(); }
@@ -4111,12 +4224,12 @@ function galaxie(){
       const ales = !st.concentrare && st.sel===o.p.symbol;
       const slab = st.concentrare && !o.o.plin && !ring;
       ctx.globalAlpha = slab ? .58 : 1;
-      if (ring) inel(o,false);
-      const rot = ales&&!calm ? t*.65%12 : 0, faza=Math.floor(rot), ug=Math.atan2(cy-q.y,cx-q.x);
+      const ug = Math.atan2(cy-q.y,cx-q.x); if (ring) { inel(o,false); sombraInel(o,false,ug); }
+      const rot = calm ? 0 : (ales ? t*.65 : t*(.05+((o.sd*.137)%1)*.07))%12, faza=Math.floor(rot);
       const img = sfera(o,r,ug,buget,faza);
       if (img?.width) {
         ctx.drawImage(img,q.x-r-.5,q.y-r-.5,r*2+1,r*2+1);
-        if (ales&&!calm) {
+        if (!calm && r>7) {
           const urm=sfera(o,r,ug,buget,(faza+1)%12);
           if (urm?.width) {
             ctx.globalAlpha=rot-faza;
@@ -4130,7 +4243,7 @@ function galaxie(){
         g.addColorStop(0,`rgb(${a[0]*.8|0},${a[1]*.75|0},${a[2]*.7|0})`); g.addColorStop(1,'#08080c');
         ctx.fillStyle=g; ctx.beginPath(); ctx.arc(q.x,q.y,r,0,6.283); ctx.fill();
       }
-      if (ring) inel(o,true);
+      if (ring) { inel(o,true); sombraInel(o,true,ug); }
       for (let k=0;k<o.luni;k++) { const f=t*1.1+k*6.283/o.luni+o.th, sn=Math.sin(f), mx=q.x+Math.cos(f)*(r+6), my=q.y+sn*(r+6)*0.42; if (sn<0 && Math.hypot(mx-q.x,my-q.y)<r) continue;
         ctx.fillStyle = k===0 && o.luniAproape ? '#fbbf24' : '#cfd3d8'; ctx.beginPath(); ctx.arc(mx,my,Math.max(1,r*0.11),0,6.283); ctx.fill(); }
       if (ales) { ctx.beginPath(); ctx.arc(q.x,q.y,r+7,0,6.283); ctx.strokeStyle='#eedcff'; ctx.globalAlpha=.83; ctx.lineWidth=1.2; ctx.setLineDash([2,3]); ctx.stroke(); ctx.setLineDash([]); }
@@ -4139,18 +4252,13 @@ function galaxie(){
     D.orb.forEach(o=>orbita(o,false)); P_.filter(x=>x.q.z<0).sort((a,b)=>a.q.z-b.q.z).forEach(planeta);
     const etfW = D.etfP, rs = Math.max(6,gxRazaETF(etfW)*S0);
     ctx.globalCompositeOperation = 'lighter';
-    { const R2 = rs*(4+0.15*Math.sin(t*1.2)), g=ctx.createRadialGradient(cx,cy,rs*0.8,cx,cy,R2); g.addColorStop(0,'rgba(255,214,150,.22)'); g.addColorStop(0.35,'rgba(255,190,120,.12)'); g.addColorStop(1,'rgba(255,160,80,0)'); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(cx,cy,R2,0,6.283); ctx.fill(); }
-    ctx.save(); ctx.translate(cx,cy); ctx.rotate(t*.036);
-    for (let k=0;k<5;k++) {
-      ctx.rotate(1.2566);
-      const amp=rs*(.22+.1*Math.sin(t*.7+k));
-      const g=ctx.createLinearGradient(rs*.45,0,rs+amp,0);
-      g.addColorStop(0,'#ffb76200'); g.addColorStop(.82,'#ffc3866a'); g.addColorStop(1,'#ffdbb700');
-      ctx.strokeStyle=g; ctx.lineWidth=Math.max(.5,rs*.055);
-      ctx.beginPath(); ctx.moveTo(rs*.72,-rs*.33); ctx.bezierCurveTo(rs+amp,-rs*.4,rs+amp,rs*.32,rs*.73,rs*.38); ctx.stroke();
-    }
-    ctx.restore();
-    ctx.globalCompositeOperation = 'source-over';
+    { const R2 = rs*(5+0.2*Math.sin(t*1.2)), g=ctx.createRadialGradient(cx,cy,rs*0.7,cx,cy,R2); g.addColorStop(0,'rgba(255,238,200,.34)'); g.addColorStop(0.3,'rgba(255,214,150,.13)'); g.addColorStop(1,'rgba(255,190,110,0)'); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(cx,cy,R2,0,6.283); ctx.fill(); }
+    const NR=calm?24:48; for (let i=0;i<NR;i++) { const a0=i*6.2832/NR+t*.02, fl=.5+.5*Math.sin(t*(.6+(i%5)*.23)+i*1.7), len=rs*(1.05+.95*fl*(.5+.5*Math.sin(i*2.3))), w=.035+.02*((i*7)%3),
+      x0=cx+Math.cos(a0)*rs*.9, y0=cy+Math.sin(a0)*rs*.9, x1=cx+Math.cos(a0)*(rs+len), y1=cy+Math.sin(a0)*(rs+len), nx=-Math.sin(a0)*rs*w, ny=Math.cos(a0)*rs*w, gr=ctx.createLinearGradient(x0,y0,x1,y1);
+      gr.addColorStop(0,'rgba(255,230,180,.24)'); gr.addColorStop(1,'rgba(255,200,130,0)'); ctx.fillStyle=gr; ctx.beginPath(); ctx.moveTo(x0+nx,y0+ny); ctx.lineTo(x1,y1); ctx.lineTo(x0-nx,y0-ny); ctx.closePath(); ctx.fill(); }
+    for (let k=0;k<3;k++) { const a0=t*.05+k*2.1, hg=rs*(.35+.3*Math.sin(t*.5+k*1.9)), sp=.22+.08*Math.sin(t*.4+k), ax_=cx+Math.cos(a0-sp)*rs*.97, ay_=cy+Math.sin(a0-sp)*rs*.97, bx=cx+Math.cos(a0+sp)*rs*.97, by=cy+Math.sin(a0+sp)*rs*.97, qx=cx+Math.cos(a0)*(rs+hg*1.8), qy=cy+Math.sin(a0)*(rs+hg*1.8);
+      for (const [wd,al] of [[rs*.16,.1],[rs*.06,.42]]) { ctx.beginPath(); ctx.moveTo(ax_,ay_); ctx.quadraticCurveTo(qx,qy,bx,by); ctx.strokeStyle=`rgba(255,${160+k*20},100,${al})`; ctx.lineWidth=wd; ctx.lineCap='round'; ctx.stroke(); } }
+    ctx.globalCompositeOperation = 'source-over'; ctx.lineCap = 'butt';
     const kS = (Math.round(rs*2)/2).toFixed(1); if (GX.soareK !== kS+dpr) { GX.soareImg = gxSoare(+kS, Math.min(Math.max(dpr*1.25, 2), 3.5)); GX.soareK = kS+dpr; }
     ctx.save(); ctx.translate(cx,cy); ctx.rotate(t*0.03); if (GX.soareImg.width) ctx.drawImage(GX.soareImg, -rs, -rs, rs*2, rs*2); ctx.restore();
     const rT = gxRazaETF(D.pr.tintaETF)*S0;
@@ -4158,6 +4266,19 @@ function galaxie(){
     if (st.sel==='ETF'&&!st.concentrare) { ctx.beginPath(); ctx.arc(cx,cy,Math.max(rs,rT)+7,0,6.283); ctx.strokeStyle='#eedcff'; ctx.setLineDash([2,3]); ctx.stroke(); ctx.setLineDash([]); }
     GX.stea = { x:cx, y:cy, r:rs };
     D.orb.forEach(o=>orbita(o,true)); P_.filter(x=>x.q.z>=0).sort((a,b)=>a.q.z-b.q.z).forEach(planeta);
+    // v0.68: o cometă la ~55 s (două cozi, mereu opuse soarelui) și o stea căzătoare la câteva secunde
+    if (!calm) { const CY=55, u=(t-8)%CY;
+      if (t>=8 && u<22) { const pr=u/22, M=-1.7+3.4*pr, e=.82; let E=M; for (let i=0;i<5;i++) E=M+e*Math.sin(E);
+        const a=S0*1.05, b=a*Math.sqrt(1-e*e), X0=a*(Math.cos(E)-e), Y0=b*Math.sin(E), w=-.55, X=X0*Math.cos(w)-Y0*Math.sin(w), Y=X0*Math.sin(w)+Y0*Math.cos(w), hx=cx+X, hy=cy+Y*.62,
+          dx=hx-cx, dy=hy-cy, d=Math.hypot(dx,dy)||1, ux=dx/d, uy=dy/d, fade=Math.min(1,Math.min(pr*8,(1-pr)*8)), L=Math.max(40,Math.min(200,430-d*.9))*Math.min(1,Math.min(pr*6,(1-pr)*6));
+        ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=fade;
+        let gr=ctx.createLinearGradient(hx,hy,hx+ux*L,hy+uy*L); gr.addColorStop(0,'rgba(150,215,255,.75)'); gr.addColorStop(1,'rgba(150,215,255,0)'); ctx.strokeStyle=gr; ctx.lineWidth=1.6; ctx.beginPath(); ctx.moveTo(hx,hy); ctx.lineTo(hx+ux*L,hy+uy*L); ctx.stroke();
+        const mx=hx+ux*L*.62-uy*L*.2, my=hy+uy*L*.62+ux*L*.2; gr=ctx.createLinearGradient(hx,hy,mx,my); gr.addColorStop(0,'rgba(255,226,170,.5)'); gr.addColorStop(1,'rgba(255,226,170,0)'); ctx.strokeStyle=gr; ctx.lineWidth=5; ctx.beginPath(); ctx.moveTo(hx,hy); ctx.quadraticCurveTo(hx+ux*L*.5,hy+uy*L*.5,mx,my); ctx.stroke();
+        const hg=ctx.createRadialGradient(hx,hy,0,hx,hy,10); hg.addColorStop(0,'rgba(255,255,255,1)'); hg.addColorStop(.3,'rgba(190,230,255,.7)'); hg.addColorStop(1,'rgba(150,210,255,0)'); ctx.fillStyle=hg; ctx.beginPath(); ctx.arc(hx,hy,10,0,6.283); ctx.fill();
+        ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over'; } }
+    if (!calm) { const CS=6.5, u=(t+2)%CS, id=Math.floor((t+2)/CS), dur=.8;
+      if (u<dur) { const sd=(id*7919%1000)/1000, sd2=(id*104729%1000)/1000, k=u/dur, len=110+80*sd, ang=.45+.35*sd2, sx=W*(.1+.7*sd)+k*W*.35, sy=H*(.05+.35*sd2)+k*H*.3, tx=sx-Math.cos(ang)*len, ty=sy-Math.sin(ang)*len*.6, al=Math.sin(k*Math.PI);
+        const gr=ctx.createLinearGradient(sx,sy,tx,ty); gr.addColorStop(0,`rgba(255,255,255,${al})`); gr.addColorStop(1,'rgba(160,190,255,0)'); ctx.strokeStyle=gr; ctx.lineWidth=1.6; ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(tx,ty); ctx.stroke(); } }
     // ziua depunerii: stele căzătoare de jos spre ce ai cumpărat (spre soare, dacă ai cumpărat ETF)
     if (st.met) { let viu = false;
       st.met.tinte.forEach((sym,k)=>{ const x = P_.find(z=>z.p.symbol===sym), tx = x ? x.q.x : cx, ty = x ? x.q.y : cy, tr = x ? x.r : rs, f = (now-st.met.t0-k*550)/1300, x0 = W*(0.2+0.6*((k*0.37)%1)), y0 = H+8;

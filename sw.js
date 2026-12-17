@@ -2,8 +2,8 @@
 // Analist service worker: aplicația pornește instant și fără rețea.
 // Cache versionat: o versiune nouă se instalează în fundal și așteaptă până apeși „Reîncarcă”.
 // Datele din GitHub NU trec pe aici (alt domeniu); aplicația le ține singură, cu ETag.
-const CACHE = 'analist-0.70.0';
-const SHELL = ['./', 'index.html', 'vizual.css', 'galaxie-celesta.jpg', 'orizont-celest.jpg', 'nebuloasa-celesta.jpg', 'app.js', 'garda.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'badge-96.png', 'motor/engine.js', 'motor/config.js', 'font/space-grotesk-latin-500-normal.woff2', 'font/space-grotesk-latin-700-normal.woff2', 'font/space-grotesk-latin-ext-500-normal.woff2', 'font/space-grotesk-latin-ext-700-normal.woff2'];
+const CACHE = 'analist-0.72.0';
+const SHELL = ['./', 'index.html', 'stil.css', 'galaxie-celesta.webp', 'orizont-celest.webp', 'nebuloasa-celesta.webp', 'app.js', 'garda.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'badge-96.png', 'analiza/runner/engine.js', 'analiza/runner/config.js', 'font/space-grotesk-latin-500-normal.woff2', 'font/space-grotesk-latin-700-normal.woff2', 'font/space-grotesk-latin-ext-500-normal.woff2', 'font/space-grotesk-latin-ext-700-normal.woff2', 'font/fraunces-latin-500-normal.woff2', 'font/fraunces-latin-600-normal.woff2', 'font/fraunces-latin-ext-500-normal.woff2', 'font/fraunces-latin-ext-600-normal.woff2'];
 self.addEventListener('install', e => {
   // Instalarea e atomică pentru fișierele necesare pornirii offline.
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))));
@@ -24,8 +24,9 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (!u.href.startsWith(self.registration.scope) || u.origin !== location.origin || e.request.method !== 'GET' || u.pathname.endsWith('.webmanifest')) return;
-  // v0.46: codul analizei publicat pentru actualizare și amprentele lui se citesc mereu din rețea, niciodată din cache
-  if (u.pathname.includes('/analiza/') || u.pathname.endsWith('/amprente.json')) return;
+  // v0.46: codul analizei publicat pentru actualizare și amprentele lui se citesc mereu din rețea, niciodată din cache.
+  // v0.72: excepție motorul (engine.js, config.js), pe care aplicația îl folosește direct de aici (fosta copie din motor/): stă în cache, pentru offline.
+  if ((u.pathname.includes('/analiza/') && !/\/analiza\/runner\/(engine|config)\.js$/.test(u.pathname)) || u.pathname.endsWith('/amprente.json')) return;
   // cache întâi (instant), rețea doar pentru ce lipsește
   e.respondWith(caches.open(CACHE).then(c => c.match(e.request, { ignoreSearch: true }).then(hit => hit ||
     fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; })

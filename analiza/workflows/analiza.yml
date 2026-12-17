@@ -55,10 +55,74 @@ jobs:
           # Rularea poate sta la coadă. Datele se citesc din main la pornire, după rulările anterioare.
           ref: refs/heads/main
           fetch-depth: 1
+          # v0.70: tokenul GitHub nu rămâne pe disc cât rulează analiza; pasul „Salvează” îl folosește direct
+          persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
           package-manager-cache: false
+      # v0.70: paza rețelei la nivelul mașinii (nu doar în cod). Analiza rulează ca utilizatorul „analist”: fără sudo, fără acces
+      # la repo și la tokenul GitHub, într-o copie a fișierelor. Spre internet poate ieși doar la gazdele din listă.
+      # Variabila PAZA_RETEA a repo-ului: „jurnal” (implicit) notează în rulare orice altă adresă, fără s-o blocheze;
+      # „blocheaza” o refuză. Treci pe „blocheaza” după câteva zile în care pasul „Readu rezultatele” nu arată adrese în plus.
+      # PAZA_GAZDE_EXTRA (opțional): gazde în plus, separate prin spațiu.
+      - name: Paza rețelei
+        env:
+          MOD_PAZA: ${{ vars.PAZA_RETEA }}
+          GAZDE_EXTRA: ${{ vars.PAZA_GAZDE_EXTRA }}
+          DATA_KEY: ${{ secrets.DATA_KEY }}
+          PROFIL_NOU: ${{ github.event.inputs.profil }}
+        run: |
+          set -euo pipefail
+          # Utilizatorul „analist”: fără sudo, fără acces la repo (deci nici la tokenul GitHub din .git). Lucrează într-o copie.
+          sudo useradd --system --no-create-home --shell /usr/sbin/nologin analist
+          U=$(id -u analist); L=/srv/analist
+          sudo mkdir -p "$L/tmp" "$L/date"
+          sudo cp -a runner package.json "$L/"
+          if [ -d date ]; then sudo cp -a date/. "$L/date/"; fi
+          sudo chown -R analist:analist "$L"
+          # Gazdele permise: brokerii, Finnhub, BNR, Eurostat, serviciile de notificări și, citite din datele criptate,
+          # serviciile de push ale telefoanelor și calculatoarelor tale (doar cele de pe lista serviciilor cunoscute).
+          GAZDE="live.trading212.com demo.trading212.com public-api.etoro.com etoro-cdn.etorostatic.com finnhub.io www.bnr.ro curs.bnr.ro ec.europa.eu oauth2.googleapis.com fcm.googleapis.com android.googleapis.com updates.push.services.mozilla.com web.push.apple.com ${GAZDE_EXTRA:-}"
+          PUSH=$(node - <<'JS' || true
+          const fs = require('fs'), c = require('crypto');
+          const k = Buffer.from(String(process.env.DATA_KEY || '').trim().replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+          const dec = t => { const o = JSON.parse(t), iv = Buffer.from(o.iv, 'base64'), b = Buffer.from(o.ct, 'base64');
+            const d = c.createDecipheriv('aes-256-gcm', k, iv); d.setAuthTag(b.subarray(-16)); return Buffer.concat([d.update(b.subarray(0, -16)), d.final()]).toString('utf8'); };
+          const ok = /^(fcm\.googleapis\.com|android\.googleapis\.com|([\w-]+\.)*push\.services\.mozilla\.com|([\w-]+\.)*notify\.windows\.com|web\.push\.apple\.com)$/;
+          const g = new Set(), ad = e => { try { const h = new URL(e).hostname; if (ok.test(h)) g.add(h); } catch {} };
+          try { const p = JSON.parse(JSON.parse(dec(fs.readFileSync('date/cache.enc', 'utf8'))).push || '{}'); for (const s of p.subs || []) ad(s.endpoint); } catch {}
+          try { if (process.env.PROFIL_NOU) ad(JSON.parse(dec(process.env.PROFIL_NOU)).push?.sub?.endpoint); } catch {}
+          console.log([...g].join(' '));
+          JS
+          )
+          : > /tmp/paza-adrese.txt
+          V6=1
+          fw() { if [ "$1" = 6 ]; then shift; sudo ip6tables "$@" 2>/dev/null || V6=0; else shift; sudo iptables "$@"; fi; }
+          for f in 4 6; do
+            fw "$f" -A OUTPUT -o lo -m owner --uid-owner "$U" -j ACCEPT
+            fw "$f" -A OUTPUT -m owner --uid-owner "$U" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+          done
+          for ns in $(awk '/^nameserver/{print $2}' /etc/resolv.conf); do
+            f=4; [[ $ns == *:* ]] && f=6
+            for pr in udp tcp; do fw "$f" -A OUTPUT -m owner --uid-owner "$U" -d "$ns" -p "$pr" --dport 53 -j ACCEPT; done
+          done
+          for g in $GAZDE $PUSH; do
+            while read -r ip; do
+              f=4; [[ $ip == *:* ]] && f=6
+              fw "$f" -A OUTPUT -m owner --uid-owner "$U" -d "$ip" -p tcp --dport 443 -j ACCEPT
+              echo "$ip $g" >> /tmp/paza-adrese.txt
+            done < <(for _ in 1 2 3; do getent ahosts "$g" || true; done | awk '{print $1}' | sort -u)
+          done
+          for f in 4 6; do
+            # jurnalul e util, dar nu obligatoriu: dacă mașina nu-l are, analiza merge mai departe
+            fw "$f" -A OUTPUT -m owner --uid-owner "$U" -j LOG --log-prefix "ANALIST-IESIRE " --log-uid || echo "::warning::Paza rețelei: jurnalul de conexiuni nu e disponibil pe această mașină."
+            if [ "${MOD_PAZA:-jurnal}" = blocheaza ]; then fw "$f" -A OUTPUT -m owner --uid-owner "$U" -j REJECT; fi
+          done
+          # fără reguli IPv6 sigure, IPv6 se oprește de tot (analiza nu are nevoie de el), ca să nu rămână o cale ocolită
+          if [ "$V6" = 0 ]; then sudo sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1 || true; echo "Paza rețelei: IPv6 oprit pe această mașină."; fi
+          echo "Paza rețelei: mod ${MOD_PAZA:-jurnal}, $(wc -l < /tmp/paza-adrese.txt) adrese permise pentru $(echo $GAZDE $PUSH | wc -w) gazde."
+          chmod o-rwx "$GITHUB_WORKSPACE"
       - name: Rulează analistul
         env:
           T212_KEY: ${{ secrets.T212_KEY }}
@@ -73,7 +137,9 @@ jobs:
           PROFIL_NOU: ${{ github.event.inputs.profil }}
           STARE_NOUA: ${{ github.event.inputs.stare }}
           APP_URL: https://costi1622.github.io/analist/
-        run: node runner/ruleaza.js
+        run: |
+          sudo --preserve-env=T212_KEY,T212_SECRET,T212_ENV,ETORO_API_KEY,ETORO_USER_KEY,FINNHUB_KEY,DATA_KEY,FCM_CONT,CHEIE_PUBLICA,PROFIL_NOU,STARE_NOUA,APP_URL,MOD,SCANARE,PROGRAMAT,GITHUB_EVENT_NAME \
+            RUNNER_TEMP=/srv/analist/tmp -u analist -- bash -c 'cd /srv/analist && exec "$0" runner/ruleaza.js' "$(command -v node)"
       - name: Anunță pe telefon dacă analiza completă a eșuat
         # anunta.js află modul real al rulării (după 23:00, o rulare programată intraday devine analiza completă);
         # o rulare intraday, de sincronizare sau de profil eșuată nu anunță: se reia singură
@@ -83,9 +149,24 @@ jobs:
           FCM_CONT: ${{ secrets.FCM_CONT }}
           APP_URL: https://costi1622.github.io/analist/
         # pe telefon și în Noutăți; dacă nici asta nu merge, rularea rămâne marcată cu roșu în GitHub
-        run: node runner/anunta.js esec || true
+        run: |
+          sudo --preserve-env=DATA_KEY,FCM_CONT,APP_URL,MOD RUNNER_TEMP=/srv/analist/tmp -u analist -- bash -c 'cd /srv/analist && exec "$0" runner/anunta.js esec' "$(command -v node)" || true
+      # rezultatele analizei (din copia utilizatorului „analist”) se întorc în repo; aici se vede și ce a notat paza
+      - name: Readu rezultatele
+        if: always()
+        env:
+          MOD_PAZA: ${{ vars.PAZA_RETEA }}
+        run: |
+          if [ -d /srv/analist/date ]; then sudo rm -rf date && sudo cp -a /srv/analist/date . && sudo chown -R "$(id -u):$(id -g)" date; fi
+          L=$(sudo dmesg 2>/dev/null | grep 'ANALIST-IESIRE' | grep -o 'DST=[^ ]*' | cut -d= -f2 | sort | uniq -c || true)
+          if [ -n "$L" ]; then
+            echo "::warning::Paza rețelei (mod ${MOD_PAZA:-jurnal}): analiza a încercat adrese din afara listei. Dacă le recunoști, adaugă-le în PAZA_GAZDE_EXTRA."
+            echo "$L" | while read -r n ip; do echo "  $ip ($n×) $(getent hosts "$ip" | awk '{print $2}')"; done
+          else echo "Paza rețelei: nicio adresă în afara listei."; fi
       - name: Salvează rezultatele
         if: always()   # și când rularea eșuează: aplicația trebuie să vadă ce n-a mers (inclusiv anunțul de mai sus, în Noutăți)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           node --input-type=commonjs <<'JS'
           const { execFileSync, spawnSync } = require('node:child_process');
@@ -95,6 +176,8 @@ jobs:
           const esec = mesaj => { console.error('::error::' + mesaj); process.exit(1); };
 
           git('config', 'user.name', 'analist-bot');
+          // v0.70: checkout fără tokenul pe disc; îl punem abia acum, după ce analiza s-a terminat
+          git('config', '--local', 'http.https://github.com/.extraheader', 'AUTHORIZATION: basic ' + Buffer.from('x-access-token:' + process.env.GH_TOKEN).toString('base64'));
           git('config', 'user.email', 'analist-bot@users.noreply.github.com');
           git('add', '--', 'date/');
           const schimbari = stare('diff', '--cached', '--quiet');

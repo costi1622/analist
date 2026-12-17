@@ -3,6 +3,10 @@ name: Actualizează analiza
 # v0.46: versiunea nouă a analizei, dintr-o atingere în aplicație (Acasă → „Actualizează analiza”).
 # Ia codul publicat pe site-ul aplicației (dosarul analiza/), verifică amprenta SHA-256 a fiecărui fișier și abia apoi
 # îl pune în repo. Atinge doar runner/*.js și package.json: workflow-urile și datele (date/) nu se schimbă niciodată de aici.
+# v0.70: versiune.json trebuie să fie semnat (Ed25519) cu cheia ta de semnare, pe care o ții offline. Cheia publică stă în
+# variabila CHEIE_SEMNARE_ANALIZA a acestui repo (Settings → Secrets and variables → Actions → Variables). Tokenurile aplicației
+# și cel din cron-job.org nu pot schimba variabila, iar site-ul nu poate falsifica semnătura: cine ar prelua site-ul sau repo-ul
+# public nu poate pune cod lângă cheile brokerilor. Fără variabilă sau fără semnătură validă, nu se pune nimic în repo.
 on:
   workflow_dispatch:
     inputs:
@@ -27,16 +31,18 @@ jobs:
     timeout-minutes: 5
     steps:
       # acțiunile sunt fixate la commit-uri exacte, ca în analiza.yml
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           fetch-depth: 1
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
+          package-manager-cache: false
       - name: Descarcă, verifică și pune versiunea nouă
         env:
           VERSIUNE: ${{ github.event.inputs.versiune }}
           SURSA: ${{ github.event.inputs.sursa }}
+          CHEIE_SEMNARE: ${{ vars.CHEIE_SEMNARE_ANALIZA }}
         run: |
           set -euo pipefail
           [[ "$SURSA" == 'https://costi1622.github.io/analist/' ]] || { echo "::error::Sursa trebuie să fie pagina oficială Analist."; exit 1; }
@@ -46,7 +52,17 @@ jobs:
           const S = process.env.SURSA, V = process.env.VERSIUNE, cheie = `${V}-${process.env.GITHUB_RUN_ID}`;
           const ia = async u => { const r = await fetch(u, { redirect: 'error', cache: 'no-store' }); if (!r.ok) throw new Error(`${u} → HTTP ${r.status}`); return Buffer.from(await r.arrayBuffer()); };
           (async () => {
-            const m = JSON.parse((await ia(`${S}analiza/versiune.json?v=${cheie}`)).toString('utf8'));
+            // 1) semnătura: octeții exacți ai versiune.json, verificați cu cheia publică din variabila repo-ului
+            const pub = Buffer.from(String(process.env.CHEIE_SEMNARE || '').trim(), 'base64');
+            if (!String(process.env.CHEIE_SEMNARE || '').trim()) throw new Error('Lipsește cheia de semnare: adaugă variabila CHEIE_SEMNARE_ANALIZA în Settings → Secrets and variables → Actions → Variables (pasul e în CE-URCI.txt).');
+            if (pub.length !== 32) throw new Error('Variabila CHEIE_SEMNARE_ANALIZA nu e o cheie publică validă (are 44 de caractere și se termină cu =). Copiaz-o din nou din unealta de semnare.');
+            const cheiePub = crypto.createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), pub]), format: 'der', type: 'spki' });
+            const brutV = await ia(`${S}analiza/versiune.json?v=${cheie}`);
+            let sem; try { sem = Buffer.from((await ia(`${S}analiza/versiune.sig?v=${cheie}`)).toString('utf8').trim(), 'base64'); }
+            catch { throw new Error('Versiunea de pe site nu e semnată (lipsește analiza/versiune.sig). Nu pun nimic în repo.'); }
+            if (sem.length !== 64 || !crypto.verify(null, brutV, cheiePub, sem)) throw new Error('Semnătura versiunii NU se potrivește cu cheia ta de semnare. Nu pun nimic în repo. Dacă n-ai publicat tu versiunea asta, verifică repo-ul public analist.');
+            console.log('Semnătura versiunii e validă.');
+            const m = JSON.parse(brutV.toString('utf8'));
             if (m.versiune !== V) throw new Error(`Site-ul are încă versiunea ${m.versiune}, nu ${V}. GitHub Pages se actualizează în câteva minute: încearcă din nou.`);
             const voie = /^(runner\/[a-z0-9-]+\.js|package\.json)$/, noi = {};
             for (const [f, h] of Object.entries(m.fisiere || {})) {

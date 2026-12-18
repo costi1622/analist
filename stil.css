@@ -2463,3 +2463,53 @@ html.deruleaza .home-sky::before,html.deruleaza .home-sky::after,html.deruleaza 
 .pov-cal .zi{width:44px;flex:none;display:flex;flex-direction:column;align-items:center;line-height:1;padding:6px 0;border-radius:12px;background:rgba(154,140,255,.2)}
 .pov-cal .zi b{font-size:var(--t4);font-family:var(--fd)}.pov-cal .zi small{font-size:11px;color:#d9d2ff;margin-top:2px}
 .pov-cal .nm{flex:1;display:flex;flex-direction:column;min-width:0}.pov-cal .nm small{font-size:var(--t1);color:#c4cdd9}
+
+/* ===== v0.75 ===== */
+/* Acasă: ritmul investițiilor ca bandă de 12 bare */
+.ritm-banda{display:flex;flex-direction:column;gap:10px;width:100%;margin-top:16px;padding:14px 16px;border-radius:20px;border:1px solid color-mix(in srgb,#fff 12%,transparent);background:color-mix(in srgb,var(--panel2) 60%,transparent);color:#fff5fc;text-align:left;cursor:pointer;font:inherit;transition:transform .15s}
+.ritm-banda:active{transform:scale(.985)}
+.rb-cap{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}.rb-cap b{font:600 var(--t4)/1.2 var(--display)}.rb-cap small{font-size:var(--t1);color:#d0cce6}
+.rb-bare{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px;align-items:end;height:56px}
+.rb-bare i{display:block;height:var(--h);border-radius:5px;background:color-mix(in srgb,#9a8cff 45%,#1a2135);transform-origin:bottom}
+.rb-bare i.ok{background:linear-gradient(180deg,#89d9cb,color-mix(in srgb,#89d9cb 45%,#1a2135))}
+.rb-bare i.sub{background:linear-gradient(180deg,#f8c58c,color-mix(in srgb,#f8c58c 40%,#1a2135))}
+.rb-bare i.gol{background:rgba(255,255,255,.12)}
+.rb-bare i.acum{background:linear-gradient(180deg,#fff,#b9a8ff);box-shadow:0 0 14px rgba(185,168,255,.6)}
+.cel-home.intrare .rb-bare i{animation:rbCreste .7s calc(.8s + var(--i) * 40ms) cubic-bezier(.22,1,.36,1) both}
+@keyframes rbCreste{from{transform:scaleY(0)}to{transform:none}}
+.rb-luni{display:flex;justify-content:space-between;font-size:var(--t1);color:#b9b3d6;margin-top:-4px}
+.rb-jos{display:flex;align-items:center;gap:10px;border-top:1px solid rgba(255,255,255,.1);padding-top:10px}
+.rb-jos>span:first-child{flex:1;display:flex;flex-direction:column}.rb-jos small{font-size:var(--t1);color:#d0cce6}.rb-jos b{font-size:var(--t4);font-family:var(--fd)}.rb-jos em{font-style:normal;font-size:var(--t2);color:#d0cce6;font-weight:500}
+.rb-st{font-size:var(--t1);font-weight:700;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.1);color:#ece7ff}
+.rb-st.ok{background:color-mix(in srgb,var(--pos) 22%,transparent);color:#8ff0c0}.rb-st.sub{background:rgba(248,197,140,.18);color:#f8d19b}
+.rb-jos .ico{width:18px;height:18px;stroke:#d0cce6}
+.plan-ritm{margin-top:24px}
+.plan-ritm .ritm-acasa{margin:0}
+.kpi3:has(>:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+/* antetul: doar iconițe (numele rămân pentru cititorul de ecran, în aria-label). Butonul de actualizare își arată
+   textul doar cât lucrează („Prețuri”, „Brokeri”, „Salvez”), ca să vezi progresul. */
+header{padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:8px}
+header .hact{padding:3px;gap:2px;border-radius:999px}
+header .ib.ha{min-width:44px!important;min-height:44px!important;width:44px;padding:0!important;border-radius:999px!important}
+header .ib.ha small{display:none}
+header .ib.ha+.ib.ha::before{display:none}
+header #bref.ha.spin{width:auto;padding:0 12px 0 10px!important;flex-direction:row;gap:6px}
+header #bref.ha.spin small{display:block}
+/* schița de încărcare, pe forma noii pagini Acasă */
+.sk75 .skh{min-height:0;display:flex;flex-direction:column;gap:10px;padding:20px}
+.sk75 .sk2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.sk75 .sk2 i{height:74px;border-radius:var(--r3);background:var(--panel2)}
+.sk75 .sk4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.sk75 .sk4>div{display:flex;flex-direction:column;gap:8px;padding:12px 10px;border-radius:18px;background:color-mix(in srgb,var(--panel2) 70%,transparent);min-height:96px}
+.sk75 .sk4 .skp.in{width:30px;height:30px;margin-bottom:auto}
+.sk75 .skb{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px;align-items:end;height:56px;margin-top:12px}
+.sk75 .skb i{display:block;border-radius:5px;background:var(--panel2);animation:skBara 1.6s calc(var(--k) * 60ms) ease-in-out infinite alternate}
+@keyframes skBara{from{opacity:.45}to{opacity:1}}
+@media (prefers-reduced-motion: reduce){.sk75 .skb i{animation:none}}
+html.fx-redus .sk75 .skb i{animation:none}
+/* propozițiile de sus ale paginilor */
+.cel-intro{font:500 clamp(1.08rem,4.4vw,1.35rem)/1.35 var(--display)!important;color:var(--ink)!important;margin-top:6px!important;max-width:34ch}
+.cel-intro b{font-weight:600}.cel-intro .warn{color:var(--warn)}
+.cel-atlas .cel-intro{color:#eeeaff!important;display:block!important}
+.cel-plan-head{margin-bottom:14px}
+/* cu două cifre (fără „Azi”), stau una lângă alta */
+#v .cel-home .kpi3:has(>:nth-child(2):last-child) .home-kpi:first-child{grid-column:auto;border-bottom:0!important}
+#v .cel-home .kpi3:has(>:nth-child(2):last-child) .home-kpi:nth-child(2){border-inline-start:1px solid var(--line)!important}

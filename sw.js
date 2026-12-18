@@ -2,11 +2,16 @@
 // Analist service worker: aplicația pornește instant și fără rețea.
 // Cache versionat: o versiune nouă se instalează în fundal și așteaptă până apeși „Reîncarcă”.
 // Datele din GitHub NU trec pe aici (alt domeniu); aplicația le ține singură, cu ETag.
-const CACHE = 'analist-0.72.0';
-const SHELL = ['./', 'index.html', 'stil.css', 'galaxie-celesta.webp', 'orizont-celest.webp', 'nebuloasa-celesta.webp', 'app.js', 'garda.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'badge-96.png', 'analiza/runner/engine.js', 'analiza/runner/config.js', 'font/space-grotesk-latin-500-normal.woff2', 'font/space-grotesk-latin-700-normal.woff2', 'font/space-grotesk-latin-ext-500-normal.woff2', 'font/space-grotesk-latin-ext-700-normal.woff2', 'font/fraunces-latin-500-normal.woff2', 'font/fraunces-latin-600-normal.woff2', 'font/fraunces-latin-ext-500-normal.woff2', 'font/fraunces-latin-ext-600-normal.woff2'];
+const CACHE = 'analist-0.73.0';
+// v0.73: doar ce trebuie ca aplicația să pornească e obligatoriu. Fonturile și fundalurile se pun în cache dacă există:
+// un fișier lipsă (de ex. uitat la urcare) nu mai blochează versiunea nouă; aplicația îl arată în Setări → Despre.
+const SHELL = ['./', 'index.html', 'stil.css', 'app.js', 'garda.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'badge-96.png', 'analiza/runner/engine.js', 'analiza/runner/config.js'];
+const OPTIONAL = ['galaxie-celesta.webp', 'orizont-celest.webp', 'nebuloasa-celesta.webp', 'font/space-grotesk-latin-500-normal.woff2', 'font/space-grotesk-latin-700-normal.woff2', 'font/space-grotesk-latin-ext-500-normal.woff2', 'font/space-grotesk-latin-ext-700-normal.woff2', 'font/fraunces-latin-500-normal.woff2', 'font/fraunces-latin-600-normal.woff2', 'font/fraunces-latin-ext-500-normal.woff2', 'font/fraunces-latin-ext-600-normal.woff2'];
 self.addEventListener('install', e => {
-  // Instalarea e atomică pentru fișierele necesare pornirii offline.
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))));
+  e.waitUntil(caches.open(CACHE).then(async c => {
+    await c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })));
+    await Promise.all(OPTIONAL.map(u => fetch(new Request(u, { cache: 'reload' })).then(r => r.ok ? c.put(u, r) : null).catch(() => null)));
+  }));
 });
 self.addEventListener('message', e => { if (e.data === 'activeaza') self.skipWaiting(); });
 // Chitanțele de primire (IndexedDB): doar id-ul notificării și ora. Aplicația vede așa ce n-a ajuns pe telefon.

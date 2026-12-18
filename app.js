@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.72.0';
+const APP_VER = '0.73.0';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -703,6 +703,9 @@ addEventListener('offline',()=>{ if (!live()) return; OFFLINE=true; stare(); ren
 addEventListener('online',()=>{ if (live()) reincarca(); });
 // La revenirea în aplicație: verifică dacă au apărut date noi (cererile neschimbate costă doar un 304).
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden && live() && Date.now()-ULTIM > 5*60e3) reincarca().then(()=>pretProaspat()); });
+// v0.73: cât aplicația stă deschisă în timpul bursei, aduce singură ce a scris analiza (la 5 minute). Cererile întreabă doar „s-a schimbat?”
+// (ETag): dacă nu, GitHub nu retrimite nimic. Nu pornește rulări noi: de asta se ocupă cron-job.org și „Actualizează”.
+setInterval(()=>{ if (!document.hidden && V && live() && !RULEAZA && !OFFLINE && bursaDeschisa() && Date.now()-ULTIM > 4.5*60e3) reincarca(); }, 60e3);
 // v0.44: la deschiderea aplicației, cu bursa deschisă și prețurile mai vechi de 15 minute, cere singură prețurile de acum
 // (cel mult o dată la 15 minute, ca să nu consume minute GitHub degeaba). Se poate opri din Setări → Analiza automată.
 function pretProaspat(){
@@ -896,6 +899,16 @@ function panouri(v){
 }
 DESK.addEventListener?.('change', () => { if (V || !are_seif()) render(); });
 // Ce versiune rulezi: aplicația (de pe telefon) și analiza (din GitHub), jos pe fiecare ecran.
+// v0.73: fișierele aplicației care n-au ajuns pe GitHub Pages (de obicei uitate la urcare). Nu blochează nimic; doar le arată.
+async function fisiereLipsa(){
+  const el = $('fislipsa'); if (!el || !('caches' in self) || !location.protocol.startsWith('http')) return;
+  try {
+    const sw = await (await fetch('sw.js', {cache:'no-cache'})).text(), toate = [...sw.matchAll(/'([^']+\.(?:css|js|webp|png|svg|woff2|webmanifest))'/g)].map(m=>m[1]);
+    const lipsa = [];
+    await Promise.all([...new Set(toate)].map(async u => { const r = await fetch(u, {method:'HEAD', cache:'no-cache'}).catch(()=>null); if (!r?.ok) lipsa.push(u); }));
+    if ($('fislipsa')) $('fislipsa').innerHTML = lipsa.length ? `<div class="vps atentie" style="margin-top:8px"><b>Lipsesc ${lipsa.length} ${lipsa.length===1?'fișier':'fișiere'} din repo-ul public</b></div><div class="sub" style="margin-top:6px;line-height:1.55">Urcă-le din arhivă, în același loc: ${lipsa.sort().map(x=>`<code>${esc(x)}</code>`).join(', ')}. Aplicația merge și fără ele, dar cu fonturi sau fundaluri de rezervă.</div>` : '';
+  } catch {}
+}
 const versiuneHTML = () => `<span class="verx num">Aplicația ${APP_VER}${SNAP?.versiune ? ` · analiza ${esc(SNAP.versiune)}${analizaVeche() ? ' (de actualizat)' : SNAP.versiune !== APP_VER ? ' (la zi)' : ''}` : ''}</span>`;
 const vederi = { azi:()=>vAzi(), plan:()=>vPlan(), analiza:()=>vAnaliza(), noutati:()=>vNoutati(), invata:()=>vInvata(), setari:()=>vSetari() };
 function render(){
@@ -1877,6 +1890,20 @@ function ajutorFoaie(){
 }
 function comutaAuto(){ S.faraAuto=!S.faraAuto; save(); vib(); automatFoaie(); }
 // Analiza automată: GitHub sare des rulările programate, așa că le poate porni cron-job.org (gratuit), la ora exactă.
+// v0.73: cât durează o rulare și unde se duce timpul (din GitHub, fără cereri în plus la rulările din listă; o cerere pentru pașii ultimei rulări)
+const secunde = (a, b) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 1000));
+const mediana = v => { const x = [...v].sort((a,b)=>a-b); return x.length ? x[Math.floor((x.length-1)/2)] : null; };
+async function duratRulari(ok){
+  const el = $('autdur'); if (!el || !ok.length) return;
+  const ult10 = ok.slice(0, 10).filter(r => r.run_started_at && r.updated_at);
+  const coada = mediana(ult10.map(r => secunde(r.created_at, r.run_started_at))), lucru = mediana(ult10.map(r => secunde(r.run_started_at, r.updated_at)));
+  const jobs = await gh('/actions/runs/'+ok[0].id+'/jobs', {optional:true}).catch(()=>null);
+  const pasi = (jobs?.jobs?.[0]?.steps || []).filter(x => x.started_at && x.completed_at).map(x => [x.name, secunde(x.started_at, x.completed_at)]).filter(([,d]) => d >= 1);
+  if (!$('autdur')) return;
+  $('autdur').innerHTML = `<div class="lbl" style="margin:14px 0 6px">Cât durează</div>
+    <div class="sub num" style="line-height:1.55">Ultimele ${ult10.length} rulări: <b class="ink2">${coada + lucru} s</b> de la pornire la date noi (mediană), din care ${coada} s în coada GitHub și ${lucru} s rularea.</div>
+    ${pasi.length ? `<div class="sub num" style="line-height:1.55;margin-top:6px">Ultima rulare, pe pași: ${pasi.map(([n,d]) => `${esc(n.replace(/^Run |^Post /,''))} ${d} s`).join(' · ')}.</div>` : ''}`;
+}
 async function automatFoaie(){
   const repo = esc(S.repo), url = `https://api.github.com/repos/${S.repo}/actions/workflows/analiza.yml/dispatches`;
   const zi = '{"ref":"main","inputs":{"mod":"intraday","programat":"1"}}';
@@ -1905,7 +1932,8 @@ async function automatFoaie(){
     const [st, txt] = !ult ? ['atentie', 'Încă nicio rulare reușită.'] : bursaDeschisa() && Date.now() - Date.parse(ult.created_at) > 75 * 60e3
       ? ['atentie', `Ultima rulare reușită: ${cand(ult.created_at)}. În timpul bursei ar trebui să ruleze la fiecare 30 de minute.`]
       : ['ok', `Ultima rulare reușită: ${cand(ult.created_at)}. ${azi} ${azi === 1 ? 'rulare' : 'rulări'} în ultimele 3 ore.`];
-    el.innerHTML = `<div class="vps ${st}"><b>${st === 'ok' ? 'Analiza rulează' : 'Analiza nu rulează la timp'}</b></div><div class="sub" style="line-height:1.55;margin-top:8px">${esc(txt)}</div>`;
+    el.innerHTML = `<div class="vps ${st}"><b>${st === 'ok' ? 'Analiza rulează' : 'Analiza nu rulează la timp'}</b></div><div class="sub" style="line-height:1.55;margin-top:8px">${esc(txt)}</div><div id="autdur"></div>`;
+    duratRulari(ok).catch(()=>{});
   } catch(e) { const el = $('autst'); if (el) el.innerHTML = `<div class="sub">Nu am putut citi rulările: ${esc(e.message)}</div>`; }
 }
 // Drepturi de autor și licență: avizul complet, deschis din Setări.
@@ -2321,9 +2349,31 @@ function costEtoroHTML(){
   const de = [d.faraData?.length?`fără data cumpărării de la eToro: ${d.faraData.map(esc).join(', ')}`:'', d.faraCurs?.length?`fără cursul BNR din ziua cumpărării: ${d.faraCurs.map(esc).join(', ')}`:'', d.aniLipsa?.length?`arhiva BNR pe ${d.aniLipsa.map(x=>esc(x.an)).join(', ')} n-a răspuns`:''].filter(Boolean).join('; ');
   return `<div class="sub" style="margin-top:8px"><b style="color:var(--warn)">Costul în lei e la cursul de azi pentru ${d.pozitii-d.laCumparare} din ${d.pozitii} poziții</b>, deci câștigul lor în lei nu include cursul dolarului${de?` (${de})`:''}. Se reîncearcă la fiecare analiză completă.</div>`;
 }
+// v0.73: valoarea de acum. Analiza completă (seara) dă cantitățile, costurile și valoarea de atunci. Verificarea rapidă din timpul
+// zilei (la 30 de minute sau la „Actualizează”) dă prețul de acum al fiecărei poziții: factorul = preț acum / preț din analiză
+// (× cursul de acum / cursul de atunci, când analiza e de ieri). Cantitățile rămân cele din analiză, ca să rămână corect și câștigul:
+// o cumpărare de azi intră cu tot cu cost la analiza de seară. Prețurile marcate „de verificat” (mișcări imposibile) nu se folosesc.
+function factorLive(sym){
+  if (!intraValid()) return null;
+  const x = INTRA.pozitii.find(y=>y.symbol===sym);
+  if (!x || x.deVerificat || !(x.fs>0)) return null;
+  const fx = ziBucuresti(new Date(SNAP.generat)) < ziBucuresti() && Number.isFinite(x.var) && Number.isFinite(x.varLei) ? (1+x.varLei/100)/(1+x.var/100) : 1;
+  const f = x.fs*fx; return f>0.5 && f<2 ? {f, usd:x.fs} : null;
+}
+function pozLive(p){
+  const k = factorLive(p.symbol); if (!k || Math.abs(k.f-1) < 1e-9) return p;
+  const brokers = p.brokers.map(b=>({...b, valueRON:b.valueRON*k.f, ...(b.valueUSD!=null?{valueUSD:b.valueUSD*k.usd}:{})}));
+  const v = p.valueRON*k.f, cost = p.brokers.every(b=>b.costRON>0);
+  return {...p, brokers, valueRON:v, pnlRON:cost?v-p.costRON:null, pnlPct:cost?(v/p.costRON-1)*100:null, live:true};
+}
+const pretLive = () => intraValid() && SNAP.pozitii.some(p=>factorLive(p.symbol));
 function vedereCont(C){
-  if (C==='toate') return { poz: SNAP.pozitii, total: SNAP.totalRON, cost: SNAP.costRON };
-  const poz = SNAP.pozitii.filter(p=>p.brokers.some(b=>b.broker===C)).map(p=>{
+  if (C==='toate') {
+    if (!pretLive()) return { poz: SNAP.pozitii, total: SNAP.totalRON, cost: SNAP.costRON };
+    const poz = SNAP.pozitii.map(pozLive), total = poz.reduce((a,p)=>a+p.valueRON,0);
+    return { poz: poz.map(p=>({...p, pondere: total ? p.valueRON/total*100 : 0})), total, cost: SNAP.costRON, live: INTRA.generat };
+  }
+  const poz = SNAP.pozitii.filter(p=>p.brokers.some(b=>b.broker===C)).map(pozLive).map(p=>{
     const bs = p.brokers.filter(b=>b.broker===C), sum = k => bs.reduce((a,b)=>a+(b[k]||0),0);
     const v = sum('valueRON'), c = sum('costRON');
     return { ...p, brokers:bs, valueRON:v, costRON:c, pnlRON:c>0?v-c:null, pnlPct:c>0?(v/c-1)*100:null, valueUSD:bs.every(b=>b.valueUSD!=null)?sum('valueUSD'):null, costUSD:bs.every(b=>b.costUSD!=null)?sum('costUSD'):null, peCont:true };
@@ -2331,7 +2381,7 @@ function vedereCont(C){
   const total = poz.reduce((a,p)=>a+p.valueRON,0), cost = poz.reduce((a,p)=>a+p.costRON,0);
   poz.forEach(p=>p.pondere = total ? p.valueRON/total*100 : 0);
   const usd = poz.length && poz.every(p=>p.valueUSD!=null && p.costUSD!=null) ? { v: poz.reduce((a,p)=>a+p.valueUSD,0), c: poz.reduce((a,p)=>a+p.costUSD,0) } : null;
-  return { poz, total, cost, usd };
+  return { poz, total, cost, usd, ...(pretLive() ? { live: INTRA.generat } : {}) };
 }
 function castigPePozitii(VC){
   const costComplet = VC.poz.every(p=>p.brokers?.length && p.brokers.every(b=>Number.isFinite(b.costRON) && b.costRON>0));
@@ -2733,6 +2783,7 @@ function vAzi(){
       <button class="eye" aria-label="${S.privat?'Arată sumele':'Ascunde sumele'}" data-c="${A('comutaPrivat')}">${ic('ochi')}${S.privat?'Arată':'Ascunde'}</button></div>
     <div class="lbl cel-total-label">Valoarea portofoliului</div>
     <div class="hero num big">${S.privat?'•••••':odo(nf(VC.total))}<small>lei</small></div>
+    <div class="sub num hero-cand">${VC.live ? `La prețurile de ${esc(cand(VC.live))} · cantitățile din analiza ${esc(cand(SNAP.generat))}` : `Din analiza ${esc(cand(SNAP.generat))}`}</div>
     ${VC.usd?`<div class="sub num" style="margin-top:8px">În dolari, ca în aplicația eToro: <b class="ink2">$${S.privat?'•••':nf(VC.usd.v)}</b> · <span class="${cls(VC.usd.v-VC.usd.c)}">${S.privat?'•••':(VC.usd.v-VC.usd.c>=0?'+':'−')+'$'+nf(Math.abs(VC.usd.v-VC.usd.c))}</span></div>`:''}
     ${C==='eToro'?costEtoroHTML():''}
     ${C!=='toate'?`<div class="sub" style="margin-top:8px">${VC.poz.length} ${VC.poz.length===1?'poziție':'poziții'}${SNAP.totalRON>0?` · ${nf(VC.total/SNAP.totalRON*100,1)}% din portofoliu`:''}. Semnalele și planul țin cont de ambele conturi.</div>`:''}
@@ -2828,7 +2879,8 @@ function radiografie(p){
   return out.join('') + (chips.length?`<div class="chips" style="margin-top:12px">${chips.map(([t,k,g])=>`<button class="num" style="color:var(${k});border-color:color-mix(in srgb,var(${k}) 35%,var(--line))" ${g?`data-c="${A('termen',g)}"`:''}>${t}</button>`).join('')}</div>`:'');
 }
 function detaliu(sym, zile){
-  const p = SNAP.pozitii.find(x=>x.symbol===sym); if(!p) return;
+  const p0 = SNAP.pozitii.find(x=>x.symbol===sym); if(!p0) return;
+  const p = pozLive(p0); // v0.73: valoarea și câștigul la prețul de acum, ca în listă
   if (sym!==DET.sym || !zile) DET = {sym, zile: DET.zile||126, det:false, nota:false, ad:'sub'}; if (zile) DET.zile = zile;
   const i = p.ind || {}, se = p.serie, u = sem(p), col = culoareTema(p.tema);
   let graf = '';
@@ -5071,7 +5123,7 @@ function setariPC(rau, ok, z, avert){
 }
 function vSetari(){
   const aspect = `<div class="sec"><h2>Aspect</h2></div><div class="card"><div class="seg">${[['auto','Automat'],['dark','Întunecat'],['light','Luminos']].map(([k,t])=>`<button class="${S.tema===k?'on':''}" data-c="${A('setTema',k)}">${t}</button>`).join('')}</div><div class="lbl" style="margin:12px 0 8px">Efecte vizuale</div><div class="seg">${[['complet','Complete'],['redus','Reduse']].map(([k,t])=>`<button class="${(S.fx||'complet')===k?'on':''}" data-c="${A('setFx',k)}">${t}</button>`).join('')}</div><div class="sub" style="margin-top:8px">Aurora din fundal, granulația și liniile care se desenează. „Reduse” păstrează doar culorile, pentru telefoane mai vechi sau baterie.</div></div>`;
-  const ver = `<div class="card sub">Aplicație ${APP_VER}${SNAP?.versiune?` · Analiză ${esc(SNAP.versiune)}`:''}</div>`;
+  const ver = `<div class="card sub">Aplicație ${APP_VER}${SNAP?.versiune?` · Analiză ${esc(SNAP.versiune)}`:''}<div id="fislipsa"></div></div>`; setTimeout(fisiereLipsa, 300);
   if (live()) {
     const c = STARE?.conexiuni || SNAP?.conexiuni || {}, bio = !!citesteSeif()?.bio;
     const cx = Object.entries(c).filter(([k]) => NUMEC[k] && k !== 'push'), ok = cx.filter(([,x]) => x.stare === 'ok').length, rau = cx.filter(([,x]) => x.stare === 'eroare').length;
@@ -5080,6 +5132,7 @@ function vSetari(){
     if (ePCcitire()) return setariPC(rau, ok, z, avert);
     return `<div class="card sethero">${LOGO_VIU()}<div><div style="font-size:var(--t3);font-weight:800">Analist <span class="sub" style="font-weight:500">${APP_VER}</span></div>
       <div class="sub" style="margin-top:4px;color:var(${rau?'--neg':'--pos'})">${rau?`${rau} ${rau===1?'conexiune are':'conexiuni au'} probleme`:`${ok} conexiuni active · date criptate`}</div></div></div>
+    <div id="fislipsa"></div>
     <div class="sec"><h2>Analiza</h2></div>
     <div class="card grp">
       ${rowS(cul(aSt),'refresh','Analiza automată', aSt==='ok' ? aTxt : avert(aTxt), null, ['automatFoaie'])}

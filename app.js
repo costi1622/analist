@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.76.1';
+const APP_VER = '0.77.0';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -772,6 +772,9 @@ function bandaVechime(){
     if (RULARI_ZI.esuate) h += `<div class="al err"><b>Prețurile sunt ${ora}.</b> ${RULARI_ZI.esuate===1?'Ultima verificare din GitHub a eșuat':`Ultimele ${RULARI_ZI.esuate} verificări din GitHub au eșuat`}, așa că cifrele nu se mai actualizează. <button class="link" data-c="${A('conexiuniFoaie')}">Vezi de ce</button></div>`;
     else if (!RULARI_ZI.ultima || Date.now() - Date.parse(RULARI_ZI.ultima) > 60*60e3) h += `<div class="al warn"><b>Prețurile sunt ${ora}.</b> Nicio verificare n-a mai pornit ${RULARI_ZI.ultima && ziBucuresti(new Date(RULARI_ZI.ultima)) === ziBucuresti() ? `de la ${oraRo(RULARI_ZI.ultima)}` : 'azi'}: GitHub sau cron-job.org nu au rulat-o. <button class="link" data-c="${A('actualizeaza')}">Actualizează acum</button></div>`;
   }
+  // v0.77: cursul valutar greșit schimbă imediat valoarea în lei: îl spunem sus
+  const cg = verificareProbleme().curs.filter(x => x.tip !== 'vechime');
+  if (cg.length) h += `<div class="al err"><b>Cursul valutar pare greșit.</b> ${cg[0].tip==='broker'?`Trading 212 folosește ${nf(cg[0].broker,4)} lei pentru 1 ${cg[0].moneda}, analiza ${nf(cg[0].bnr,4)}.`:cg[0].tip==='etoro'?'Valoarea în lei a unor poziții eToro nu folosește cursul analizei.':'Cursul citit iese din intervalul obișnuit.'} Valorile în lei pot fi greșite. <button class="link" data-c="${A('verificareFoaie')}">Vezi verificarea</button></div>`;
   // v0.76.1: prețuri de azi care par greșite (o divizare, un preț lipsă): poziția rămâne la prețul analizei, dar spunem de ce
   const dub = intraDubioase();
   if (dub.length) h += `<div class="al warn"><b>${dub.length===1?'Un preț de azi pare greșit':'Câteva prețuri de azi par greșite'}:</b> ${dub.map(x=>`${esc(x.symbol)} ${Number.isFinite(x.var) && x.pret > 0 ? sg(x.var,0)+'%' : '(preț lipsă)'}`).join(', ')}. Poate fi o eroare de date sau o divizare a acțiunilor. Până la analiza de seară, ${dub.length===1?'poziția e socotită':'pozițiile sunt socotite'} la prețul de ieri.</div>`;
@@ -1037,7 +1040,8 @@ function randamentAfisat(cont = 'toate'){
     if (!partial && Number.isFinite(r0?.rand) && r0.start>0 && Date.parse(pana)-Date.parse(r0.de)>=7*864e5) {
       const an = ev.d[k]<=laUnAn;
       return {v:r0.rand, an, et:an?'ultimele 12 luni':`din ${lunaRo(r0.de)}`, de:r0.peZi.d[0], pana:r0.pana,
-        cont:conturi.length===1?conturi[0]:cont, partial, estimat:true, motiv:'Estimare din poziții și fluxuri reconstituite'};
+        cont:conturi.length===1?conturi[0]:cont, partial, estimat:true, motiv:'Estimare din poziții și fluxuri reconstituite',
+        ...(verificaRandament()?.gresite?.some(c=>conturi.includes(c)) ? { deVerificat:true, motiv:'Estimare care nu se potrivește cu costurile brokerului' } : {})};
     }
   }
   if (cont==='toate') {
@@ -1045,6 +1049,79 @@ function randamentAfisat(cont = 'toate'){
     if (t.complet && randPerioada(t.anual,t.dela,t.asOf)) return {...randamentAfisat('Trading 212'), partial:true};
   }
   return {cont, motiv:r.motiv || 'Perioadă prea scurtă pentru calcul.'};
+}
+// ===== v0.77: verificarea cifrelor, pe altă cale decât analiza =====
+// Randamentul afișat (când există eToro) e o estimare: analiza reconstituie, zi de zi, câte unități aveai și cât ai cumpărat,
+// din prețurile de închidere. Aici îl verificăm cu cifrele raportate direct de brokeri: costul plătit și valoarea de azi.
+//  1) valoarea de azi din serie = valoarea raportată de broker (altfel lipsesc poziții din serie);
+//  2) unde seria începe de la zero (tot istoricul pozițiilor deschise e în ea): câștigul din serie (valoare − bani puși)
+//     trebuie să fie câștigul raportat de broker (valoare − cost). O diferență mare înseamnă fluxuri reconstituite greșit.
+function sumeBroker(cont){
+  let v = 0, c = 0, cost = true;
+  for (const p of SNAP?.pozitii || []) { if (p.virtual) continue;
+    for (const b of p.brokers || []) { if (cont && b.broker !== cont) continue; v += b.valueRON || 0; if (b.costRON > 0) c += b.costRON; else cost = false; } }
+  return { v, c, cost };
+}
+function verificaRandament(){
+  if (!SNAP?.pozitii || SNAP.demo) return null;
+  const tot = sumeBroker(), ev = SNAP.evolutie, randuri = [];
+  for (const [cont, x] of Object.entries(ev?.cont || {})) {
+    if (!Array.isArray(x.v) || x.v.length !== ev.d?.length || !x.v.length) continue;
+    const b = sumeBroker(cont), vf = x.v.at(-1), dv = vf - b.v;
+    randuri.push({ cont, tip: 'valoare', ok: Math.abs(dv) <= Math.max(5, b.v * .01), serie: vf, broker: b.v, dif: dv });
+    if (x.v[0] < 1 && b.cost && b.c > 0 && Array.isArray(x.f)) {
+      const depus = x.f.reduce((a, y) => a + (Number.isFinite(y) ? y : 0), 0), cs = vf - depus, cb = b.v - b.c, d = cs - cb;
+      randuri.push({ cont, tip: 'castig', ok: Math.abs(d) <= Math.max(25, b.c * .03), serie: cs, broker: cb, dif: d, depus, cost: b.c });
+    } else randuri.push({ cont, tip: 'castig', ok: null, motiv: x.v[0] >= 1 ? 'are poziții cumpărate acum peste un an, înainte de începutul seriei' : 'costul lipsește la unele poziții' });
+  }
+  return { peBani: tot.c > 0 ? { lei: tot.v - tot.c, pct: (tot.v / tot.c - 1) * 100, cost: tot.c, complet: tot.cost } : null, randuri,
+    gresite: randuri.filter(r => r.ok === false).map(r => r.cont) };
+}
+// Cursul valutar: de când e, dacă e plauzibil și dacă se potrivește cu cel folosit de brokeri.
+function verificaCurs(){
+  const fx = SNAP?.fx; if (!fx || SNAP.demo) return null;
+  const zi = SNAP.generat ? ziBucuresti(new Date(SNAP.generat)) : ziBucuresti(), r = [];
+  if (fx.sursa === 'BNR' && /^\d{4}-\d\d-\d\d$/.test(fx.data || '')) { const n = zileIntre(fx.data, zi, ziLucratoare); r.push({ tip: 'vechime', ok: fx.data <= zi && n <= 2, data: fx.data, n }); }
+  else r.push({ tip: 'sursa', ok: null, sursa: fx.sursa || 'necunoscută' });
+  const pl = (m, lo, hi) => Number.isFinite(fx[m]) && fx[m] > lo && fx[m] < hi;
+  r.push({ tip: 'plauzibil', ok: pl('USD', 3, 7) && pl('EUR', 4, 7) && fx.EUR / fx.USD > .9 && fx.EUR / fx.USD < 1.4, usd: fx.USD, eur: fx.EUR });
+  // Trading 212 convertește cu cursul pieței din acel moment: valoarea în lei ÷ (unități × prețul de închidere al zilei)
+  for (const m of ['USD', 'EUR']) {
+    if (!(fx[m] > 0)) continue; const l = [];
+    for (const p of SNAP.pozitii) { if (p.virtual || p.moneda !== m || !(p.ind?.pret > 0) || p.ind?.data !== zi) continue;
+      for (const b of p.brokers || []) if (b.broker === 'Trading 212' && b.qty > 0 && b.valueRON > 0) l.push(b.valueRON / (b.qty * p.ind.pret)); }
+    if (l.length) { const med = mediana(l), d = (med / fx[m] - 1) * 100; r.push({ tip: 'broker', moneda: m, ok: Math.abs(d) <= 2, broker: med, bnr: fx[m], dif: d, n: l.length }); }
+  }
+  // eToro: valoarea în lei = valoarea în dolari × cursul analizei, la fiecare poziție
+  const e = SNAP.pozitii.flatMap(p => p.virtual ? [] : p.brokers || []).filter(b => b.broker === 'eToro' && b.valueUSD > 0 && b.valueRON > 0);
+  if (e.length && fx.USD > 0) { const dif = Math.max(...e.map(b => Math.abs((b.valueRON / b.valueUSD / fx.USD - 1) * 100))); r.push({ tip: 'etoro', ok: dif <= .2, dif, n: e.length }); }
+  return r;
+}
+function verificareProbleme(){
+  const rd = verificaRandament(), cs = verificaCurs() || [];
+  return { randament: rd?.gresite?.length ? rd.gresite : [], curs: cs.filter(x => x.ok === false) };
+}
+// Foaia „Verificarea cifrelor”: ce s-a comparat, cu ce, și rezultatul.
+function verificareFoaie(){
+  if (!SNAP) return;
+  const rd = verificaRandament(), cs = verificaCurs() || [], st = ok => ok === true ? ['✓', '--pos'] : ok === false ? ['!', '--neg'] : ['–', '--mut'];
+  const rand = (col, titlu, sub, ok) => { const [sm, c] = st(ok); return `<div class="it" style="--k:var(${col})"><span class="tx"><b>${titlu}</b><small>${sub}</small></span><b style="color:var(${c});font-size:var(--t3)">${sm}</b></div>`; };
+  let h = `${capFoaie('scut','Verificarea cifrelor','pe altă cale decât analiza, din ce raportează brokerii')}`;
+  h += `<div class="lbl" style="margin:0 0 8px">Randamentul</div>`;
+  if (rd?.peBani) h += `<div class="card" style="margin-bottom:8px"><div class="lbl">Câștig pe banii puși, din costurile brokerilor</div><div class="hero fd ${cls(rd.peBani.pct)}" style="font-size:var(--t5)">${sg(rd.peBani.pct,1)}<small>%</small></div><div class="sub">${sgL(rd.peBani.lei,0)} lei față de ${lei(rd.peBani.cost,0)} plătiți pe pozițiile deschise${rd.peBani.complet?'':', fără pozițiile care nu au cost raportat'}. Nu e anualizat și nu ține cont de când ai pus banii; nu include vânzările și dividendele.</div></div>`;
+  h += `<div class="card grp">${(rd?.randuri || []).map(r => r.tip === 'valoare'
+      ? rand('--acc', `${esc(r.cont)}: valoarea de azi`, `din serie ${lei(r.serie,0)} · la broker ${lei(r.broker,0)}${r.ok?'':`. Diferă cu ${sgL(r.dif,0)} lei: unele poziții nu au istoric de prețuri și lipsesc din estimare.`}`, r.ok)
+      : r.ok == null ? rand('--mut', `${esc(r.cont)}: câștigul pe tot istoricul`, `Nu se poate compara: ${esc(r.motiv)}.`, null)
+      : rand('--acc', `${esc(r.cont)}: câștigul pe tot istoricul`, `din serie ${sgL(r.serie,0)} lei (${lei(r.depus,0)} puși) · la broker ${sgL(r.broker,0)} lei (${lei(r.cost,0)} cost)${r.ok?'':`. Diferă cu ${sgL(r.dif,0)} lei, deci estimarea randamentului pentru ${esc(r.cont)} nu e de încredere. Cifra sigură e câștigul raportat de broker.`}`, r.ok)).join('') || '<div class="det sub">Seria zilnică a conturilor apare după prima analiză.</div>'}</div>`;
+  h += `<div class="lbl" style="margin:16px 0 8px">Cursul valutar</div><div class="card grp">${cs.map(x => x.tip === 'vechime'
+      ? rand('--acc', 'Cursul BNR e de azi', x.ok ? `din ${esc(ziRo(x.data))}` : `e din ${esc(ziRo(x.data))}, de acum ${x.n} zile lucrătoare. Analiza nu a putut citi cursul nou.`, x.ok)
+      : x.tip === 'sursa' ? rand('--mut', 'Sursa cursului', `${esc(x.sursa)}, nu BNR (BNR nu a răspuns la ultima analiză).`, null)
+      : x.tip === 'plauzibil' ? rand('--acc', 'Cursul e plauzibil', `1 USD = ${nf(x.usd,4)} lei · 1 EUR = ${nf(x.eur,4)} lei${x.ok?'':'. Valorile ies din intervalul obișnuit: cel mai probabil o eroare de citire.'}`, x.ok)
+      : x.tip === 'broker' ? rand('--acc', `Trading 212 folosește același curs (${x.moneda})`, `${nf(x.broker,4)} lei la Trading 212 · ${nf(x.bnr,4)} la BNR · ${sg(x.dif,2)}%, din ${x.n} ${x.n===1?'poziție':'poziții'}${x.ok?'':'. Diferența e prea mare: valoarea în lei a unor poziții poate fi greșită.'}`, x.ok)
+      : rand('--acc', 'eToro, convertit corect în lei', x.ok ? `toate cele ${x.n} poziții folosesc cursul analizei` : `o poziție e convertită cu un curs diferit cu ${nf(x.dif,1)}%`, x.ok)).join('') || '<div class="det sub">Apare după prima analiză.</div>'}</div>
+    <div class="sub" style="margin-top:8px">Se verifică la fiecare analiză nouă, pe telefon. Nu trimite nimic în GitHub.</div>
+    <button class="btn ghost sm" style="margin-top:12px" data-c="${A('closeSheet')}">Închide</button>`;
+  foaie(h);
 }
 function titluRandament(r){
   const t = r.estimat ? (r.an?'Randament 12 luni · estimat':`Randament ${r.et} · estimat`) : Number.isFinite(r.v) && !r.an ? `Randament ${r.et}` : 'Randament anual';
@@ -4186,7 +4263,8 @@ function randamentHTML(){
     <div class="sub" style="margin-top:8px">${esc(r.motiv)} · ${ziRo(r.de)} – ${ziRo(r.pana)}. ${r.estimat?'Istoricul reconstituit poate omite poziții închise și dividende.':'Numerarul neinvestit și depunerile în cont sunt separate.'}</div>
     ${r.partial?'<div class="sub">Randamentul combinat nu are date suficiente.</div>':''}
     ${Number.isFinite(t212?.v) && !t212.estimat?`<div class="sub">Trading 212 separat · ${sg(t212.v,1)}% ${esc(t212.et)} · XIRR</div>`:''}`:`<div class="sub">${esc(r.motiv)}</div>`}
-    <div class="sub" style="margin-top:8px">${inflatieDescriere()}</div></div>`;
+    <div class="sub" style="margin-top:8px">${inflatieDescriere()}</div>
+    <button class="link" style="margin-top:8px" data-c="${A('verificareFoaie')}">${r.deVerificat?'<b style="color:var(--neg)">Estimarea nu se potrivește cu brokerul.</b> ':''}Verifică pe altă cale ›</button></div>`;
 }
 function costuriHTML(){
   const c = SNAP.costuri; if (!c) return `<div class="sec"><h2>Costuri ${q('costuri')}</h2></div><div class="card sub">Apare după prima analiză cu istoricul tranzacțiilor.</div>`;
@@ -5366,6 +5444,7 @@ function setariPC(rau, ok, z, avert){
     <div class="sec"><h2>Analiza</h2></div>
     <div class="card grp">
       ${rowS(rau?'--neg':'--pos','link','Conexiuni', rau ? `<span style="color:var(--neg)">${rau} cu probleme</span>` : `${ok} active`, null, ['conexiuniFoaie'])}
+      ${SNAP?(()=>{ const vp = verificareProbleme(), n = vp.randament.length + vp.curs.length; return rowS(n?'--warn':'--pos','scut','Verificarea cifrelor', n ? `<span style="color:var(--warn)">${n} de verificat</span>` : 'randamentul și cursul, pe altă cale', null, ['verificareFoaie']); })():''}
       ${rowS(z!=null&&z<=30?'--warn':'--s4','lacat','Tokenul calculatorului', z==null?'data expirării nu e cunoscută':z<=0?'<span style="color:var(--neg)">a expirat: fă un fișier nou de pe telefon</span>':z<=30?avert(`expiră pe ${esc(ziLunga(S.tokenExp))}`):`expiră pe ${esc(ziLunga(S.tokenExp))}`,'<span></span>')}</div>
     <div class="sec"><h2>Securitate</h2></div>
     <div class="card grp">
@@ -5398,6 +5477,7 @@ function vSetari(){
     <div class="card grp">
       ${rowS(cul(aSt),'refresh','Analiza automată', aSt==='ok' ? aTxt : avert(aTxt), null, ['automatFoaie'])}
       ${rowS(rau?'--neg':'--pos','link','Conexiuni', rau ? `<span style="color:var(--neg)">${rau} cu probleme</span>` : `${ok} active`, null, ['conexiuniFoaie'])}
+      ${SNAP?(()=>{ const vp = verificareProbleme(), n = vp.randament.length + vp.curs.length; return rowS(n?'--warn':'--pos','scut','Verificarea cifrelor', n ? `<span style="color:var(--warn)">${n} de verificat</span>` : 'randamentul și cursul, pe altă cale', null, ['verificareFoaie']); })():''}
       ${rowS('--pos','scut','Verificarea pornirii','tot ce trebuie să meargă, dintr-o privire',null,['verificaPornire'])}
       ${rowS(z!=null&&z<=30?'--warn':'--s4','lacat','Tokenul GitHub', z==null?'schimbare și data expirării':z<=0?'<span style="color:var(--neg)">a expirat</span>':`expiră pe ${esc(ziLunga(S.tokenExp))}${S.tokenEstimat?' (estimat)':''}`,null,['tokenFoaie'])}</div>
     <div style="display:flex;gap:8px;margin-top:8px"><button class="btn ghost sm" style="flex:1;margin:0" data-c="${A('ruleaza')}">Rulează analiza acum</button></div>
@@ -6078,7 +6158,7 @@ const CMD = Object.freeze(Object.assign(Object.create(null), {
   deschideLectiePotrivita, arataRecap, raspundeRecap, simulator, verificaInainte, verifRasp, verifGata,
   tokenFoaie, setTokenExp, setCronExp, calculatoareFoaie, calcAcces, rapSari, rapComuta, glosCauta, glosFiltru, profDeschide, exercitii, exAlege, exUrm, simCriza, creeazaCalculator, descarcaCalculator, calculatorDetalii, stergeCalculatorIntreaba, stergeCalculator, conectCalcFoaie, calcMod, alegeFisCalc, deschideCalculator, raportLuna, raportAnFoaie, tiparesteRaport, setIncepator, tur, reiaTur, verificaPornire, exportFoaie, exporta, optimizareFoaie, gxSelecteaza,
   activeazaPush, activeazaNativ, testPush, opresteNotificari, comutaTipPush, comutaDiscret, salveazaPreferintePush, amanaPush, notificariFoaie,
-  poveste, hartaAcasa, setFiltruNout, deschideDinNout, ghidFundal, conexiuniFoaie, parolaFoaie, aspectFoaie, ajutorFoaie, automatFoaie
+  poveste, hartaAcasa, setFiltruNout, deschideDinNout, ghidFundal, conexiuniFoaie, verificareFoaie, parolaFoaie, aspectFoaie, ajutorFoaie, automatFoaie
 }));
 function ruleazaCmd(spec, el, ev){
   let a; try { a = JSON.parse(spec); } catch(e) { return; }

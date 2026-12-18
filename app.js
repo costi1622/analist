@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.73.0';
+const APP_VER = '0.74.0';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -238,7 +238,7 @@ async function perecheRaport(){
 }
 let RAP_STARE = '';
 function blocheaza(){
-  RAP_STARE = '';
+  RAP_STARE = ''; vAzi.t0 = 0; povInchide();
   RITM_SELECTAT = '';
   if (SESIUNE()) { document.body.classList.add('ascuns'); location.reload(); return; } // sesiunea fără urme: se închide de tot, nu rămâne nimic
   vBlocat.incercat = false; SYNC_AMP = null; SYNC_JA = null; clearTimeout(SYNC_T); V=null; VK=null; MK=null; DK=null; PRIV=null; J=[]; SNAP=null; RAP=null; INTRA=null; IST=null; STARE=null; NOTIF=null;
@@ -261,27 +261,23 @@ async function deblocheaza(){
   catch(err) { console.error(err); toast('Seiful e deschis, dar datele nu s-au putut încărca: ' + (err?.message||err)); LOADED=true; render(); }
   finally { DEBLOCARE = false; }
 }
-// Sigla: o stea (ETF-ul) cu două orbite și două planete care se mișcă. Vectorială: clară la orice rezoluție.
+// v0.74: sigla nouă: o planetă cu inel, iar marginea din față a inelului e o linie de bursă care se termină în luna aurie.
+// Animată: inelul se desenează o dată, halo-ul respiră, luna strălucește. Vectorială: clară la orice rezoluție.
 let LOGO_N = 0;
-const LOGO = (c='', anim=true, fundal=true) => { const k='L'+(LOGO_N++), rep = anim===true ? 'indefinite' : String(anim); // un număr = de câte ori se rotește, apoi stă (antetul nu animă la nesfârșit)
-  return `<svg class="logo ${c}" viewBox="0 0 64 64" aria-hidden="true"><defs>
-  <radialGradient id="${k}b" cx=".5" cy=".38" r=".75"><stop offset="0" stop-color="#16263f"/><stop offset=".6" stop-color="#0b1424"/><stop offset="1" stop-color="#060a12"/></radialGradient>
-  <radialGradient id="${k}s" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#ffffff"/><stop offset=".3" stop-color="#c3b8ff"/><stop offset=".7" stop-color="#5b7cff"/><stop offset="1" stop-color="#2fd4c6"/></radialGradient>
-  <radialGradient id="${k}h" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#5b7cff" stop-opacity=".55"/><stop offset="1" stop-color="#5b7cff" stop-opacity="0"/></radialGradient>
-  <radialGradient id="${k}p" cx=".35" cy=".35" r=".7"><stop offset="0" stop-color="#fff6d6"/><stop offset=".45" stop-color="#f5c84b"/><stop offset="1" stop-color="#b8790f"/></radialGradient>
-  <radialGradient id="${k}q" cx=".35" cy=".35" r=".7"><stop offset="0" stop-color="#ffd6e6"/><stop offset=".5" stop-color="#e1638f"/><stop offset="1" stop-color="#8a2450"/></radialGradient>
-  <linearGradient id="${k}o" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5b7cff" stop-opacity=".25"/><stop offset=".5" stop-color="#8b6cff"/><stop offset="1" stop-color="#2fd4c6" stop-opacity=".35"/></linearGradient>
-  <clipPath id="${k}f"><rect x="0" y="32" width="64" height="32"/></clipPath><clipPath id="${k}r"><rect x="0" y="0" width="64" height="32"/></clipPath></defs>
-  ${fundal?`<rect width="64" height="64" rx="15" fill="url(#${k}b)"/>`:''}
-  <g fill="#cfe3ff" opacity="${fundal?'.7':'0'}"><circle cx="11" cy="13" r=".55"/><circle cx="52" cy="10" r=".45"/><circle cx="56" cy="47" r=".6"/><circle cx="9" cy="50" r=".4"/><circle cx="44" cy="56" r=".35"/><circle cx="21" cy="57" r=".45"/></g>
-  <g transform="rotate(-24 32 32)">
-    <g clip-path="url(#${k}r)"><ellipse cx="32" cy="32" rx="25" ry="9.5" fill="none" stroke="url(#${k}o)" stroke-width="1.3" opacity=".55"/><ellipse cx="32" cy="32" rx="16" ry="6" fill="none" stroke="#8b6cff" stroke-width=".8" stroke-dasharray="1.6 2" opacity=".45"/></g>
-    <circle cx="32" cy="32" r="17" fill="url(#${k}h)">${anim?'<animate attributeName="r" values="15;18;15" dur="4s" repeatCount="${rep}"/>':''}</circle>
-    <circle cx="32" cy="32" r="8.6" fill="url(#${k}s)"/>
-    <g clip-path="url(#${k}f)"><ellipse cx="32" cy="32" rx="25" ry="9.5" fill="none" stroke="url(#${k}o)" stroke-width="1.5"/><ellipse cx="32" cy="32" rx="16" ry="6" fill="none" stroke="#8b6cff" stroke-width=".9" stroke-dasharray="1.6 2" opacity=".75"/></g>
-    <circle r="3.3" fill="url(#${k}p)" ${anim?'':'cx="54" cy="27.6"'}>${anim?'<animateMotion dur="9s" repeatCount="${rep}" fill="freeze" path="M57 32a25 9.5 0 1 1-50 0a25 9.5 0 1 1 50 0"/>':''}</circle>
-    <circle r="1.9" fill="url(#${k}q)" ${anim?'':'cx="18" cy="35"'}>${anim?'<animateMotion dur="5.5s" repeatCount="${rep}" fill="freeze" path="M16 32a16 6 0 1 0 32 0a16 6 0 1 0-32 0"/>':''}</circle>
-  </g></svg>`; };
+const LOGO_INEL_F = 'M29.5 132.5 L44 140 L56 128 L70 138 L86 126 L82.4 135.2 L86.9 133.9 L91.5 132.5 L96.1 131.0 L100.7 129.4 L105.3 127.7 L109.9 125.9 L114.4 124.0 L118.9 122.0 L123.3 119.9 L127.6 117.8 L131.8 115.6 L135.9 113.3 L139.8 111.1 L143.5 108.7 L147.0 106.4 L150.4 104.1 L153.5 101.7 L156.5 99.4 L159.1 97.1 L161.6 94.8 L163.7 92.5 L165.6 90.3 L167.3 88.2 L168.6 86.1 L169.7 84.1 L170.4 82.2 L170.9 80.4 L171.0 78.7 L170.9 77.0 L170.5 75.5', LOGO_INEL_S = 'M170.5 75.5 L169.5 73.9 L168.2 72.4 L166.4 71.1 L164.2 70.0 L161.7 69.2 L158.7 68.5 L155.4 68.1 L151.7 67.9 L147.7 67.9 L143.5 68.1 L138.9 68.6 L134.1 69.3 L129.2 70.2 L124.0 71.2 L118.7 72.5 L113.2 74.0 L107.7 75.7 L102.1 77.6 L96.6 79.6 L91.0 81.7 L85.5 84.0 L80.1 86.5 L74.8 89.0 L69.7 91.6 L64.7 94.3 L60.0 97.1 L55.5 99.9 L51.3 102.7 L47.4 105.6 L43.8 108.4 L40.6 111.2 L37.7 114.0 L35.2 116.6 L33.1 119.3 L31.5 121.8 L30.2 124.2 L29.4 126.5 L29.0 128.6 L29.0 130.6 L29.5 132.5';
+const LOGO = (c='', anim=true, fundal=true) => { const k='L'+(LOGO_N++), rep = anim===true ? 'indefinite' : String(anim);
+  return `<svg class="logo ${c}" viewBox="0 0 200 200" aria-hidden="true"><defs>
+  <radialGradient id="${k}b" cx=".3" cy=".2" r="1"><stop offset="0" stop-color="#3b2a86"/><stop offset=".55" stop-color="#140f33"/><stop offset="1" stop-color="#06070f"/></radialGradient>
+  <radialGradient id="${k}p" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#f3efff"/><stop offset=".45" stop-color="#9a8cff"/><stop offset="1" stop-color="#2a1d6b"/></radialGradient>
+  <radialGradient id="${k}h" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#7c5cff" stop-opacity=".6"/><stop offset="1" stop-color="#7c5cff" stop-opacity="0"/></radialGradient>
+  <linearGradient id="${k}l" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#5aa2ff"/><stop offset=".55" stop-color="#b9a8ff"/><stop offset="1" stop-color="#ffd08f"/></linearGradient></defs>
+  ${fundal?`<rect width="200" height="200" rx="46" fill="url(#${k}b)"/><g fill="#fff"><circle cx="30" cy="42" r="1.8" opacity=".7"/><circle cx="158" cy="34" r="1.4" opacity=".6"/><circle cx="42" cy="168" r="1.4" opacity=".5"/><circle cx="168" cy="158" r="1.6" opacity=".55"/></g>`:''}
+  <circle cx="100" cy="104" r="60" fill="url(#${k}h)">${anim?`<animate attributeName="r" values="56;66;56" dur="4s" repeatCount="${rep}"/>`:''}</circle>
+  <path class="li-s" pathLength="1" d="${LOGO_INEL_S}" fill="none" stroke="url(#${k}l)" stroke-width="5" stroke-linecap="round" opacity=".45"/>
+  <circle class="li-p" cx="100" cy="104" r="36" fill="url(#${k}p)"/>
+  <path class="li-f" pathLength="1" d="${LOGO_INEL_F}" fill="none" stroke="url(#${k}l)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle class="li-l" cx="170.5" cy="75.5" r="10" fill="#ffd08f">${anim?`<animate attributeName="r" values="9;11.5;9" dur="2.6s" repeatCount="${rep}"/>`:''}</circle>
+  </svg>`; };
 // ===== v0.31: sigla vie din antet și iconițele din bara de jos =====
 // Sigla din antet: fundalul, soarele și inelele stau desenate o singură dată (SVG); planetele, halo-ul și sclipirile sunt straturi
 // HTML animate doar prin transform și opacitate, pe care le mișcă placa video. Antetul nu se redesenează deloc.
@@ -307,15 +303,19 @@ const NAVI = {
     <path class="k k1" d="M4.5 2.6v2.4M3.3 3.8h2.4"/><path class="k k2" d="M17.8 1.6v1.8M16.9 2.5h1.8"/>` };
 const navIc = n => NAVI[n] ? `<svg class="ico nvi ${n}" viewBox="0 0 24 24" aria-hidden="true">${NAVI[n]}</svg>` : ic(n);
 const AMPRENTA = `<svg viewBox="0 0 24 24"><path d="M12 11v3a8 8 0 0 1-1.5 4.7"/><path d="M8.5 9.5A3.5 3.5 0 0 1 15.5 11v2a12 12 0 0 1-.6 3.8"/><path d="M5.6 7.6A7 7 0 0 1 19 11v1.5"/><path d="M5 12v1a11 11 0 0 0 1.3 5.2"/><path d="M8.5 13a14 14 0 0 1-.4 3.6"/><path d="M18.6 16.5a17 17 0 0 1-.9 3"/><path d="M8 4.2A9 9 0 0 1 20.5 7"/></svg>`;
+// v0.74: salutul de pe ecranul de deblocare, după ora din București și starea bursei
+function salut(){ const h = +new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Bucharest',hour:'numeric',hourCycle:'h23'}).format(new Date());
+  return h < 5 ? 'Noapte bună' : h < 11 ? 'Bună dimineața' : h < 18 ? 'Bună ziua' : 'Bună seara'; }
+function salutSub(){ try { if (typeof bursaDeschisa === 'function' && bursaDeschisa()) return 'Bursa e deschisă. Hai să vedem cum stai.'; } catch(e) {}
+  const z = new Date().getDay(); return z === 0 || z === 6 ? 'Bursa e închisă azi. Portofoliul tău te așteaptă.' : 'Analistul tău personal pe bursă.'; }
 function vBlocat(){
   const e = S.esec || {n:0}, astept = Date.now() < (e.pana||0), bio = !!citesteSeif()?.bio;
   if (bio && !vBlocat.incercat) { vBlocat.incercat = true; dupaSplash(()=>deblocheazaAmprenta(true)); } // amprenta se cere imediat ce pleacă ecranul de pornire (nu peste el)
   return `<div class="lockbg" aria-hidden="true"><i class="neb n1"></i><i class="neb n2"></i><span class="lorb"><span class="lo o1"><b></b></span><span class="lo o2"><b></b></span><span class="lo o3"><b></b></span></span><i class="cad c1"></i><i class="cad c2"></i><i class="cad c3"></i></div>
   <div class="lockscene"><div class="lockworld" aria-hidden="true"><i></i><b></b></div><div class="lockw">
-    <div class="lklogo">${LOGO_VIU()}</div>
-    <h1>Analist</h1>
-    <div class="sub" style="margin-bottom:${S.nume?8:24}px">Analistul tău personal pe bursă</div>
-    ${S.nume?`<div class="contul">Contul lui <b>${esc(S.nume)}</b></div>`:''}
+    <div class="lklogo">${LOGO('lkdraw', true)}</div>
+    <h1 class="lksalut">${esc(salut())}${S.nume?`, ${esc(S.nume)}`:''}.</h1>
+    <div class="sub lksub" style="margin-bottom:24px">${esc(salutSub())}</div>
     ${bio?`<button class="bio" id="bbio" data-c="${A('deblocheazaAmprenta')}">${AMPRENTA}Deblochează cu amprenta</button><div class="sub" style="margin:-4px 0 12px">sau cu parola</div>`:''}
     <input id="pw" type="password" autocomplete="current-password" placeholder="Parola" data-kd="${A('enterDeblocheaza','$ev')}" ${astept?'disabled':''}>
     <button class="btn ${bio?'ghost':''}" id="bdeb" data-c="${A('deblocheaza')}" ${astept?'disabled':''}>${astept?'Prea multe încercări greșite':'Deblochează'}</button>
@@ -2392,51 +2392,51 @@ function castigPePozitii(VC){
 // ===== Identitatea: „nucleu și sateliți”. Fiecare iconiță are satelitul ei (punctul colorat). =====
 const ICO = {
   // v0.54: iconițele sectoarelor și simbolurile care înlocuiesc caracterele de text (▲▼ › ✓)
-  cip:'<rect class="f" x="6.5" y="6.5" width="11" height="11" rx="2.5"/><rect x="6.5" y="6.5" width="11" height="11" rx="2.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/>',
+  cip:'<path class="f" d="M6.5 9A2.5 2.5 0 0 1 9 6.5h6A2.5 2.5 0 0 1 17.5 9v6a2.5 2.5 0 0 1-2.5 2.5H9A2.5 2.5 0 0 1 6.5 15z"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/><circle class="s" cx="12" cy="12" r="1.6"/>',
   avion:'<path class="f" d="M10.5 20.5 12 17l4.5 1.5v-1.6L13.2 14l.3-4.4 6.2 2.4v-1.8L13.6 6.5V4.3a1.6 1.6 0 0 0-3.2 0v2.2L4.3 10.2V12l6.2-2.4.3 4.4-3.3 2.9v1.6L12 17z"/><path d="M10.5 20.5 12 17l4.5 1.5v-1.6L13.2 14l.3-4.4 6.2 2.4v-1.8L13.6 6.5V4.3a1.6 1.6 0 0 0-3.2 0v2.2L4.3 10.2V12l6.2-2.4.3 4.4-3.3 2.9v1.6L12 17"/>',
-  controller:'<path class="f" d="M7.5 7h9a4.5 4.5 0 0 1 4.4 5.4l-.9 4.3a2.3 2.3 0 0 1-3.9 1.1L14 15.5h-4l-2.1 2.3a2.3 2.3 0 0 1-3.9-1.1l-.9-4.3A4.5 4.5 0 0 1 7.5 7z"/><path d="M7.5 7h9a4.5 4.5 0 0 1 4.4 5.4l-.9 4.3a2.3 2.3 0 0 1-3.9 1.1L14 15.5h-4l-2.1 2.3a2.3 2.3 0 0 1-3.9-1.1l-.9-4.3A4.5 4.5 0 0 1 7.5 7zM7.5 10v3M6 11.5h3M15.5 10.5h.01M17 12.5h.01"/>',
-  sacosa:'<path class="f" d="M5.5 8.5h13l-1 11h-11z"/><path d="M5.5 8.5h13l-1 11h-11zM9 8.5V7a3 3 0 0 1 6 0v1.5"/>',
+  controller:'<path class="f" d="M7.5 7h9a4.5 4.5 0 0 1 4.4 5.4l-.9 4.3a2.3 2.3 0 0 1-3.9 1.1L14.5 16h-5l-1.6 1.8a2.3 2.3 0 0 1-3.9-1.1l-.9-4.3A4.5 4.5 0 0 1 7.5 7z"/><path d="M8 10.5v3M6.5 12h3"/><circle class="s" cx="16" cy="11.5" r="1.4"/>',
+  sacosa:'<path class="f" d="M5.5 8.5h13l-1 11h-11z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/>',
   fulger:'<path class="f" d="M13 3 5.5 13.5H11L10 21l8-11h-5.5z"/><path d="M13 3 5.5 13.5H11L10 21l8-11h-5.5z"/>',
-  banca:'<path class="f" d="M3.5 9 12 4l8.5 5z"/><path d="M3.5 9 12 4l8.5 5zM5.5 9.5v7M9.8 9.5v7M14.2 9.5v7M18.5 9.5v7M3.5 19.5h17"/>',
+  banca:'<path class="f" d="M3.5 9 12 4l8.5 5z"/><path d="M5.5 10.5v6M9.8 10.5v6M14.2 10.5v6M18.5 10.5v6M3.5 19.5h17"/><circle class="s" cx="12" cy="7" r="1.2"/>',
   chev:'<path d="m9.5 6 6 6-6 6"/>',
   bifa:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
-  clopot:'<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2H4.4z"/><path d="M10 20.6a2 2 0 0 0 4 0"/><circle class="s" cx="18.4" cy="4.6" r="1.6"/>',
+  clopot:'<path class="f" d="M6 11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16z"/><path d="M10 20.5a2 2 0 0 0 4 0"/><circle class="s" cx="18.5" cy="4.5" r="1.8"/>',
   ecran:'<rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M8.5 20.5h7M12 16.5v4"/><circle class="s" cx="17" cy="8" r="1.6"/>',
-  azi:'<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-4.5a2 2 0 0 1 4 0V20"/><circle class="s" cx="18.6" cy="4.6" r="1.7"/>',
-  plan:'<path d="M4 18c3-1 4.5-4 7-7.5S16 5 20 5"/><path d="M15.5 5H20v4.5"/><circle cx="4.5" cy="18" r="1.6"/><path d="M4 21h16" opacity=".5"/><circle class="s" cx="11" cy="10.6" r="1.7"/>',
-  analiza:'<circle cx="12" cy="12" r="3.2"/><ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(-25 12 12)"/><circle class="s" cx="19.6" cy="8.2" r="1.8"/>',
+  azi:'<path class="f" d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><path d="M10 20.5v-5h4v5"/><circle class="s" cx="19" cy="4.5" r="1.8"/>',
+  plan:'<path class="f" d="M4 20h3.5v-6H4zM10.25 20h3.5v-9h-3.5zM16.5 20H20v-11h-3.5z"/><path d="M4 10 10 5.5l3.5 2.5L19 4"/><circle class="s" cx="20" cy="3.5" r="1.8"/>',
+  analiza:'<path class="f" d="M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/><path d="M2.6 14.9c-.7-2 3.7-5.2 9.4-6.8s9.4-1.1 9.9.9-3.6 5.4-9.4 7-9.3 1-9.9-1.1z"/><circle class="s" cx="20.3" cy="8.4" r="1.8"/>',
   play:'<path d="M8 5.5v13l10.5-6.5z"/>',
   jos:'<path d="M6 9.5l6 6 6-6"/>',
-  invata:'<path d="M2.5 9.5 12 5l9.5 4.5L12 14z"/><path d="M6.5 11.6V16c1.6 1.5 3.4 2.2 5.5 2.2s3.9-.7 5.5-2.2v-4.4"/><path d="M21.5 9.5v5"/><circle class="s" cx="21.5" cy="16.4" r="1.6"/>',
-  setari:'<path d="M4 6.5h9.5M18.5 6.5H20M4 12h3M12 12h8M4 17.5h11M19.5 17.5H20"/><circle cx="16" cy="6.5" r="2.4" class="f2"/><circle cx="9.5" cy="12" r="2.4" class="f2"/><circle class="s" cx="17.5" cy="17.5" r="1.9"/>',
-  refresh:'<path d="M18.8 9.2A7.2 7.2 0 0 0 5.6 8.4"/><path d="M5.2 14.8a7.2 7.2 0 0 0 13.2.8"/><path d="M5 4.6v4.2h4.2"/><path d="M19 19.4v-4.2h-4.2"/><circle class="s" cx="12" cy="12" r="1.7"/>',
-  lacat:'<rect x="5" y="10.5" width="14" height="10.5" rx="3.2" class="f2"/><path class="toarta" d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7"/><path d="M12 15.2v2"/><circle class="s" cx="12" cy="14.6" r="1.5"/>',
-  harta:'<rect x="3.5" y="4" width="9" height="16" rx="2"/><rect x="14.5" y="4" width="6" height="7" rx="2"/><rect x="14.5" y="13" width="6" height="7" rx="2"/><circle class="s" cx="8" cy="12" r="1.6"/>',
+  invata:'<path class="f" d="M2.5 9.5 12 5l9.5 4.5L12 14z"/><path d="M6.5 11.6V16c3 2.6 8 2.6 11 0v-4.4M21.5 9.5v5"/><circle class="s" cx="21.5" cy="16.8" r="1.7"/>',
+  setari:'<path class="f" d="M12 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9z"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle class="s" cx="12" cy="12" r="1.6"/>',
+  refresh:'<path class="f" d="M12 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z"/><path d="M19.5 8.5A8 8 0 0 0 4.6 9M4.5 15.5A8 8 0 0 0 19.4 15M19.5 4v4.5H15M4.5 20v-4.5H9"/>',
+  lacat:'<path class="f" d="M5 11.5A1.5 1.5 0 0 1 6.5 10h11a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5z"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/><circle class="s" cx="12" cy="15.5" r="1.8"/>',
+  harta:'<path class="f" d="M3.5 4.5h9v15h-9zM14 4.5h6.5v8H14zM14 14h6.5v5.5H14z"/><circle class="s" cx="17.25" cy="8.5" r="1.5"/>',
   bec:'<path d="M9 17h6v-2.2a6 6 0 1 0-6 0z"/><path d="M10 20.5h4"/><circle class="s" cx="12" cy="9.5" r="1.6"/>',
-  lista:'<path d="M9.5 6H20M9.5 12H20M9.5 18H20"/><circle cx="4.8" cy="6" r="1.4"/><circle cx="4.8" cy="18" r="1.4"/><circle class="s" cx="4.8" cy="12" r="1.7"/>',
-  raport:'<path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14.5 3v4.5H19M9 12h7M9 16h5"/><circle class="s" cx="17.5" cy="17.5" r="1.7"/>',
+  lista:'<path class="f" d="M3.5 5h3v3h-3zM3.5 10.5h3v3h-3zM3.5 16h3v3h-3z"/><path d="M9.5 6.5h11M9.5 12h11M9.5 17.5h11"/>',
+  raport:'<path class="f" d="M6 3h8.5L19 7.5V21H6z"/><path d="M14.5 3v4.5H19M9 12h7M9 16h5"/><circle class="s" cx="17" cy="18.5" r="1.5"/>',
   puls:'<path d="M3 12h4l2.2-5 4 10 2.2-5H21"/><circle class="s" cx="21" cy="12" r="1.6"/>',
   inima:'<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 3c0 5.4-7.5 10-7.5 10z"/><circle class="s" cx="12" cy="12.5" r="1.7"/>',
-  trofeu:'<path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4.5a2.5 2.5 0 0 0 2.6 3.6M17 6h2.5a2.5 2.5 0 0 1-2.6 3.6M12 14v3M8.5 20.5h7"/><circle class="s" cx="12" cy="8" r="1.5"/>',
+  trofeu:'<path class="f" d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4.5a2.5 2.5 0 0 0 2.6 3.6M17 6h2.5a2.5 2.5 0 0 1-2.6 3.6M12 14v3.5M8.5 20.5h7"/><circle class="s" cx="12" cy="7.5" r="1.5"/>',
   monede:'<ellipse cx="9.5" cy="7.5" rx="5.5" ry="2.5"/><path d="M4 7.5v4c0 1.4 2.5 2.5 5.5 2.5M4 11.5v4c0 1.4 2.5 2.5 5.5 2.5"/><ellipse cx="15.5" cy="14" rx="5" ry="2.3"/><path d="M10.5 14v3.7c0 1.3 2.2 2.3 5 2.3s5-1 5-2.3V14"/><circle class="s" cx="19.5" cy="5" r="1.6"/>',
   descarca:'<path d="M12 4v10.5M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 16.5v1.5a2.5 2.5 0 0 0 2.5 2.5h10a2.5 2.5 0 0 0 2.5-2.5v-1.5"/><circle class="s" cx="12" cy="4" r="1.4"/>',
-  tinta:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle class="s" cx="12" cy="12" r="1.7"/>',
-  glob:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.3 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.3-3.5-8.5s1.1-6.1 3.5-8.5z"/><circle class="s" cx="19" cy="5" r="1.6"/>',
+  tinta:'<path class="f" d="M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17z"/><path d="M12 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9z"/><circle class="s" cx="12" cy="12" r="1.8"/>',
+  glob:'<path class="f" d="M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17z"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.3 3.5 8.5s-1.1 6.1-3.5 8.5M12 3.5C9.6 5.9 8.5 8.8 8.5 12s1.1 6.1 3.5 8.5"/>',
   carte:'<path d="M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5z"/><path d="M12 6.5V20"/><circle class="s" cx="16.5" cy="10" r="1.5"/>',
-  calendar:'<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 9.5h17M8.5 3v4M15.5 3v4"/><circle class="s" cx="15.5" cy="15" r="1.7"/>',
-  scut:'<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M8.8 12.2l2.2 2.2 4.4-4.6"/><circle class="s" cx="19.5" cy="4.5" r="1.4"/>',
+  calendar:'<path class="f" d="M3.5 9h17v10a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19z"/><path d="M3.5 9V6.5A1.5 1.5 0 0 1 5 5h14a1.5 1.5 0 0 1 1.5 1.5V9M8 3v4M16 3v4"/><circle class="s" cx="15.5" cy="15" r="1.8"/>',
+  scut:'<path class="f" d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="m9 12 2 2 4-4"/>',
   paleta:'<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.6-1.8-.3-1.3.7-2.2 1.9-2.2H18a2.5 2.5 0 0 0 2.5-2.5A8.5 8.5 0 0 0 12 3.5z"/><circle cx="7.8" cy="11" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle class="s" cx="15" cy="8" r="1.5"/>',
   link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/><circle class="s" cx="12" cy="12" r="1.4"/>',
-  info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle class="s" cx="12" cy="7.8" r="1.4"/>',
+  info:'<path class="f" d="M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17z"/><path d="M12 11v5.5"/><circle class="s" cx="12" cy="7.8" r="1.3"/>',
   mana:'<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0v8c0 4-2.5 7-6.5 7-2.4 0-4-1.2-5.2-3l-2.3-3.7a1.5 1.5 0 0 1 2.5-1.6L8 14"/><circle class="s" cx="20" cy="4" r="1.4"/>',
   racheta:'<path d="M14 4c3.5 0 6 2.5 6 6-1.5 3-4.5 6-8 7.5L6.5 12C8 8.5 11 5.5 14 4z"/><path d="M6.5 12 4 11.5 6 8.5h3.5M12 17.5l.5 2.5 3-2V14.5M5.5 15.5c-1.5 1-2 3-2 5 2 0 4-.5 5-2"/><circle class="s" cx="14.5" cy="9.5" r="1.7"/>',
   nucleu:'<circle cx="12" cy="12" r="3.6"/><ellipse cx="12" cy="12" rx="9.5" ry="3.8"/><ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(60 12 12)"/><circle class="s" cx="21.3" cy="12" r="1.5"/>',
-  lupa:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',
-  portofel:'<path d="M3.5 7.5h15a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM3.5 7.5 15 3.5l1.5 4"/><circle class="s" cx="16.5" cy="14" r="1.6"/>',
+  lupa:'<path class="f" d="M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13z"/><path d="m15.5 15.5 5 5M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13z"/><circle class="s" cx="8.4" cy="8.4" r="1.3"/>',
+  portofel:'<path class="f" d="M3.5 7.5h15a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M3.5 7.5 15 3.5l1 4M16 14h4.5"/><circle class="s" cx="16.5" cy="14" r="1.4"/>',
   profil:'<circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c1-3.8 4-5.5 7.5-5.5s6.5 1.7 7.5 5.5"/><circle class="s" cx="18.5" cy="5" r="1.5"/>',
-  alerta:'<path d="M12 3.5 21 19.5H3z"/><path d="M12 10v4.5"/><circle class="s" cx="12" cy="17" r="1.3"/>',
+  alerta:'<path class="f" d="M12 3.5 21 19.5H3z"/><path d="M12 10v4"/><circle class="s" cx="12" cy="16.8" r="1.3"/>',
   extern:'<path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
-  ochi:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><circle class="s" cx="12" cy="12" r="1.2"/>',
+  ochi:'<path class="f" d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><path d="M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z"/><circle class="s" cx="12" cy="12" r="1.3"/>',
   stea:'<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/><circle class="s" cx="12" cy="12" r="1.4"/>',
 };
 const ic = (n, c='') => `<svg class="ico ${c}" viewBox="0 0 24 24" aria-hidden="true">${ICO[n]||''}</svg>`;
@@ -2596,8 +2596,8 @@ function harta(poz){
   if (mici.length) { const v = mici.reduce((a,p)=>a+p.valueRON,0), m = mici.reduce((a,p)=>a+(MISC(p)||0)*p.valueRON,0)/v; it.push({rest:mici, m, v:v/tot*W*H}); }
   const culoare = m => { const t = tr(m); if (t==='flat') return ['color-mix(in srgb,var(--flat) 55%,#18202b)','color-mix(in srgb,var(--flat) 30%,#121821)'];
     const k = Math.round(42+48*Math.min(Math.abs(m||0)/3,1)); return [`color-mix(in srgb,var(${TCOL[t]}) ${k}%,#141b25)`, `color-mix(in srgb,var(${TCOL[t]}) ${Math.round(k*0.45)}%,#0e141c)`]; };
-  const placi = squarify(it,0,0,W,H).map(o=>{ const {x,y,w,h} = o, m = o.rest ? o.m : MISC(o.p), [c1,c2] = culoare(m);
-    const mare = w>=120 && h>=96, mediu = w>=64 && h>=52, poz2 = `left:calc(${x/W*100}% + 2px);top:calc(${y/H*100}% + 2px);width:calc(${w/W*100}% - 4px);height:calc(${h/H*100}% - 4px);--c1:${c1};--c2:${c2}`;
+  const placi = squarify(it,0,0,W,H).map((o,ix)=>{ const {x,y,w,h} = o, m = o.rest ? o.m : MISC(o.p), [c1,c2] = culoare(m);
+    const mare = w>=120 && h>=96, mediu = w>=64 && h>=52, poz2 = `left:calc(${x/W*100}% + 2px);top:calc(${y/H*100}% + 2px);width:calc(${w/W*100}% - 4px);height:calc(${h/H*100}% - 4px);--c1:${c1};--c2:${c2};--i:${ix}`;
     if (o.rest) return `<button class="pl rest${mediu?'':' mic'}" style="${poz2}" data-c="${A('hartaRest')}" aria-label="Încă ${o.rest.length} poziții mici"><b>+${o.rest.length}</b>${mediu?`<span class="num">${sg(m,1)}%</span>${h>=84?'<small>poziții mici</small>':''}`:''}</button>`;
     const p = o.p, ser = mare ? p.serie?.c?.slice(-22) : null;
     let sp = ''; if (ser?.length > 2) { const lo = Math.min(...ser), hi = Math.max(...ser), X = i=>i/(ser.length-1)*100, Y = v=>38-34*((v-lo)/((hi-lo)||1));
@@ -2757,6 +2757,72 @@ function inelLuna(){
   return `<div class="card inel ${prima||STAMPILA?'prima':''}" style="display:flex;align-items:center;gap:16px;padding:12px 16px">${ring}${txt}</div>`;
 }
 const TODO_IC = {'--opor':'stea','--verifica':'alerta','--warn':'alerta','--pos':'scut','--acc':'portofel','--asteapta':'calendar'};
+// v0.74: propoziția zilei, deasupra valorii: ce s-a întâmplat azi, în cuvinte, și cine a contat cel mai mult
+function naratiune(C, VC, zi){
+  const m = topMiscatori(C, VC, 1)[0], nume = m ? `<b>${esc(m.p.symbol.replace(/\..*$/,''))}</b>` : '';
+  if (zi?.lei == null || !Number.isFinite(zi.lei)) return 'Portofoliul tău';
+  const azi = zi.data === ziBucuresti(), cand = azi ? 'azi' : zi.data ? ziRo(zi.data,false).replace(/^\w/,c=>c.toLowerCase()) : 'în ultima sesiune';
+  const suma = S.privat ? 'bani' : `${nf(Math.abs(zi.lei),0)} de lei`.replace(/^(1) de lei$/,'1 leu').replace(/^(\d) de lei$/,'$1 lei').replace(/^(1\d) de lei$/,'$1 lei');
+  if (Math.abs(zi.lei) < 1) return `O zi liniștită ${cand}. Portofoliul stă pe loc.`;
+  const sus = zi.lei > 0, cls = sus ? 'pos' : 'neg';
+  const cine = m ? (sus === (m.lei > 0) ? ` ${nume} ${sus ? 'a dus cel mai mult' : 'a tras cel mai tare în jos'}.` : '') : '';
+  return `${sus ? 'Ai câștigat' : 'Ai pierdut'} <span class="${cls}">${suma}</span> ${cand}.${cine}`;
+}
+function topMiscatori(C, VC, n=4){
+  return VC.poz.map(p => { const z = ziua(C, p.symbol); return { p, lei: z?.lei, pct: z?.pct }; })
+    .filter(x => Number.isFinite(x.lei) && Math.abs(x.lei) >= 0.5).sort((a,b) => Math.abs(b.lei) - Math.abs(a.lei)).slice(0, n);
+}
+// „Cine a mișcat ziua”: patru carduri cu o sferă verde sau roșie, cu atât mai mare cu cât a mișcat mai mulți lei
+function miscatori(C, VC){
+  const top = topMiscatori(C, VC, 4); if (top.length < 2) return '';
+  const mx = Math.max(...top.map(x=>Math.abs(x.lei)));
+  return `<div class="misc"><div class="misc-h"><h2>Cine a mișcat ziua</h2>${!incepator()?`<button class="link" data-c="${A('setViz','harta')}">Harta ›</button>`:''}</div>
+    <div class="misc-r">${top.map((x,i)=>{ const sus = x.lei > 0, k = Math.abs(x.lei)/mx;
+      return `<button class="misc-c ${sus?'sus':'jos'}" style="--i:${i};--o:${Math.round(16+18*k)}px" data-c="${A('detaliu',x.p.symbol)}">
+        <i class="misc-o" aria-hidden="true"></i><b>${esc(x.p.symbol.replace(/\..*$/,''))}</b>
+        <span class="num">${sgL(x.lei,0)} lei</span><small class="num">${x.pct!=null?sg(x.pct,1)+'%':''}</small></button>`; }).join('')}</div></div>`;
+}
+// v0.74: raportul ca poveste. Ecrane pe tot ecranul, cu bara de timp sus: atingi dreapta = înainte, stânga = înapoi.
+// Ecranele vin din date pe care aplicația le are deja: ziua ta, cine a mișcat-o, punctele „Pe scurt” din raport, prioritatea zilei.
+let POV = null;
+function ecranePoveste(){
+  const C = 'toate', VC = vedereCont(C), zi = ziua(C), e = [];
+  const zr = RAP ? etichetaDataRaport(RAP) : '';
+  e.push({ cls:'p-zi', eti: zr ? 'Raportul de dimineață · ' + zr : 'Ziua ta', titlu: naratiune(C, VC, zi),
+    cifra: Number.isFinite(zi?.pct) ? `<span class="${zi.pct>=0?'pos':'neg'}">${sg(zi.pct,1)}%</span>` : '', sub: `Portofoliul: ${S.privat?'•••':nf(VC.total,0)} lei` });
+  const top = topMiscatori(C, VC, 3);
+  if (top.length) e.push({ cls:'p-misc', eti:'Cine a mișcat ziua', titlu: top[0].lei>0 ? `${esc(top[0].p.symbol.replace(/\..*$/,''))} a dus ziua.` : `${esc(top[0].p.symbol.replace(/\..*$/,''))} a tras în jos.`,
+    lista: top.map(x=>`<li class="${x.lei>0?'sus':'jos'}"><i></i><b>${esc(x.p.symbol.replace(/\..*$/,''))}</b><span class="num">${sgL(x.lei,0)} lei</span><small class="num">${x.pct!=null?sg(x.pct,1)+'%':''}</small></li>`).join('') });
+  const linii = (RAP||'').split('\n'), i = linii.findIndex(l=>/^##\s+Pe scurt/i.test(l)), puncte = [];
+  for (let k=i+1; i>=0 && k<linii.length && !/^#/.test(linii[k]); k++) { const m=linii[k].match(/^\s*[-*]\s+(.*)/); if(m) puncte.push(m[1]); }
+  puncte.slice(0,3).forEach((p,k)=>e.push({ cls:'p-punct', eti:`Pe scurt · ${k+1} din ${Math.min(3,puncte.length)}`, titlu: md(p).replace(/^<p>|<\/p>$/g,'') }));
+  const c = ceFac();
+  e.push({ cls:'p-fa', eti:'Ce faci azi', titlu: esc(c.titlu), sub: c.text ? link(c.text) : '', act: c.acts[0] ? `<button class="btn pov-act" data-c="${esc(JSON.stringify(c.acts[0][1]))}">${esc(c.acts[0][0])}</button>` : '' });
+  return e;
+}
+function poveste(){
+  if (POV) return; const E = ecranePoveste(); if (!E.length) return;
+  const el = document.createElement('div'); el.className = 'poveste'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true'); el.setAttribute('aria-label','Raportul ca poveste');
+  POV = { el, E, i: 0, t: null };
+  el.innerHTML = `<div class="pov-bg" aria-hidden="true"></div><div class="pov-bare">${E.map(()=>'<span><i></i></span>').join('')}</div>
+    <div class="pov-cap">${LOGO('pov-logo', false)}<b>Analist</b><button class="pov-x" aria-label="Închide"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pov-scena"></div>
+    <button class="pov-st" aria-label="Înapoi"></button><button class="pov-dr" aria-label="Înainte"></button>`;
+  document.body.appendChild(el); document.body.classList.add('pov-deschis');
+  el.querySelector('.pov-x').onclick = povInchide; el.querySelector('.pov-st').onclick = () => povMergi(-1); el.querySelector('.pov-dr').onclick = () => povMergi(1);
+  el.addEventListener('keydown', ev => { if (ev.key==='Escape') povInchide(); if (ev.key==='ArrowRight') povMergi(1); if (ev.key==='ArrowLeft') povMergi(-1); });
+  el.addEventListener('click', ev => { const b = ev.target.closest('.pov-act'); if (b) { povInchide(); ruleazaCmd(b.dataset.c, b, ev); } });
+  povArata(); el.querySelector('.pov-x').focus(); vib();
+}
+function povArata(){
+  const P = POV; if (!P) return; const x = P.E[P.i];
+  P.el.querySelectorAll('.pov-bare span').forEach((b,k)=>{ b.className = k<P.i ? 'gata' : k===P.i ? 'acum' : ''; });
+  P.el.querySelector('.pov-scena').innerHTML = `<div class="pov-ecran ${x.cls}"><div class="pov-eti">${esc(x.eti)}</div><h2>${x.titlu}</h2>
+    ${x.cifra?`<div class="pov-cifra num">${x.cifra}</div>`:''}${x.lista?`<ul class="pov-lista">${x.lista}</ul>`:''}${x.sub?`<p>${x.sub}</p>`:''}${x.act||''}</div>`;
+  clearTimeout(P.t); const lin = matchMedia('(prefers-reduced-motion: reduce)').matches || S.fx==='redus';
+  if (!lin && P.i < P.E.length-1) P.t = setTimeout(()=>povMergi(1), 7000);
+}
+function povMergi(d){ const P = POV; if (!P) return; const n = P.i + d; if (n >= P.E.length) return povInchide(); P.i = Math.max(0, n); povArata(); }
+function povInchide(){ const P = POV; if (!P) return; clearTimeout(P.t); POV = null; P.el.classList.add('pleaca'); document.body.classList.remove('pov-deschis'); setTimeout(()=>P.el.remove(), 320); }
 function vAzi(){
   const C = CONTURI.some(([k])=>k===S.cont) ? S.cont : 'toate', VC = vedereCont(C);
   const {lei:pnl,pct:pc,estimat:costEstimat} = castigPePozitii(VC);
@@ -2774,11 +2840,14 @@ function vAzi(){
   else if (OFFLINE) h += bandaIlustrata('offline', 'Fără internet', `Vezi datele din ${esc(cand(SNAP.generat))}. Se actualizează singur când revine conexiunea.`);
   // 1) Portofoliul: totalul, ziua, câștigul, luna
   const evolutie = graficCont(C, ist);
-  h += `<div class="cel-home"><div class="card hcard erou ${t}"><div class="home-top">
+  // intrarea animată ține 2,5 s de la prima afișare după deblocare; o redesenare în acest timp o păstrează, apoi nu se mai repetă
+  if (!vAzi.t0) { vAzi.t0 = Date.now(); setTimeout(()=>document.querySelector('.cel-home.intrare')?.classList.remove('intrare'), 2600); }
+  const intra = Date.now() - vAzi.t0 < 2500;
+  h += `<div class="cel-home${intra?' intrare':''}"><div class="card hcard erou ${t}"><div class="home-top">
     <div class="home-horizon">
     <div class="home-sky" aria-hidden="true"></div>
     <div class="home-value">
-    <h1 class="cel-title">Portofoliul tău</h1>
+    <h1 class="cel-title cel-naratiune">${naratiune(C, VC, zi)}</h1>
     <div class="row cel-accounts"><div class="seg mini" role="group" aria-label="Conturi de brokeraj" data-noswipe>${CONTURI.map(([k,tt])=>`<button class="${C===k?'on':''}" aria-pressed="${C===k}" data-c="${A('setCont',k)}">${tt}</button>`).join('')}</div>
       <button class="eye" aria-label="${S.privat?'Arată sumele':'Ascunde sumele'}" data-c="${A('comutaPrivat')}">${ic('ochi')}${S.privat?'Arată':'Ascunde'}</button></div>
     <div class="lbl cel-total-label">Valoarea portofoliului</div>
@@ -2794,6 +2863,7 @@ function vAzi(){
       <button type="button" class="home-kpi" data-c="${A('deschideSect','randament')}"><span>${esc(titluRandament(rand))}</span>
       <b class="${cls(rand.v)}">${Number.isFinite(rand.v)?sg(rand.v,1)+'%':'–'}</b><small>${esc(rand.motiv)}</small></button>
     </div>
+    ${miscatori(C, VC)}
     ${ritmAcasa()}</div>
     ${evolutie?`<div class="home-market"><h2>Evoluția portofoliului</h2>${evolutie}</div>`:''}
     ${surseLinie()}</div>`;
@@ -2816,7 +2886,7 @@ function vAzi(){
       <h3 class="rtit">${esc(RAP ? cap : RAP_STARE)}</h3>
       ${RAP && RAP_STARE ? `<div class="sub">${esc(RAP_STARE)} Se afișează ultima ediție salvată.</div>` : ''}
       ${puncte.length?`<div class="rpst">${puncte.slice(0,3).map((x,k)=>`<button class="rpas" style="--k:var(${['--acc2','--pos','--warn'][k]})" data-c="${A('comutaPastila','$el')}" aria-expanded="false"><span class="tic">${ic(ICP[k])}</span><span class="tx">${md(x).replace(/^<p>|<\/p>$/g,'')}</span></button>`).join('')}</div>`:''}
-      <button class="btn" style="margin-top:12px" data-c="${A('raport')}">${RAP?'Citește tot raportul':'Verifică raportul'}</button></article>`;
+      <div class="acts rap-acts">${RAP?`<button class="btn" data-c="${A('poveste')}">${ic('play')}Vezi ca poveste</button><button class="btn ghost" data-c="${A('raport')}">Tot raportul</button>`:`<button class="btn" data-c="${A('raport')}">Verifică raportul</button>`}</div></article>`;
   }
   h += '</aside></div>';
   if (SNAP.paza?.global) h += `<div class="al err"><b>Date de verificat.</b> ${esc(SNAP.paza.motiv)} Semnalele de azi au fost oprite.</div>`;
@@ -2897,7 +2967,7 @@ function detaliu(sym, zile){
   }
   const VIC = {uita:'alerta', cumpara:'portofel', reducere:'stea', las:'scut'};
   const cl = culoriActiune(p.symbol), stil = cl ? `--c:${cl.c};--acc:${cl.c};--acc2:${cl.c2};--accInk:${cl.ink}` : `--c:var(${col})`;
-  const html = `<div class="fisa" style="${stil}"><div class="dh"><div class="grab"></div>
+  const html = `<div class="fisa" style="${stil}"><div class="dh"><i class="fisa-planeta" aria-hidden="true"></i><div class="grab"></div>
     <div style="display:flex;gap:16px;align-items:center">${avatar(p,'lg')}<div style="flex:1;min-width:0"><div class="row"><div class="fd" style="font-size:var(--t5);font-weight:700">${p.oportunitate?`<span class="star">${ic('stea')}</span>`:''}${esc(p.symbol)}</div>${chipP(p)}</div>
       <div class="sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.name||'')}</div>${laBroker(p)?`<div class="sub">${esc(laBroker(p))}</div>`:''}${ecusonSector(p)}</div></div></div>
   <div class="card erou ferou ${tr(MISC(p))}">
@@ -5811,7 +5881,7 @@ const CMD = Object.freeze(Object.assign(Object.create(null), {
   deschideLectiePotrivita, arataRecap, raspundeRecap, simulator, verificaInainte, verifRasp, verifGata,
   tokenFoaie, setTokenExp, setCronExp, calculatoareFoaie, calcAcces, rapSari, rapComuta, glosCauta, glosFiltru, profDeschide, exercitii, exAlege, exUrm, simCriza, creeazaCalculator, descarcaCalculator, calculatorDetalii, stergeCalculatorIntreaba, stergeCalculator, conectCalcFoaie, calcMod, alegeFisCalc, deschideCalculator, raportLuna, raportAnFoaie, tiparesteRaport, setIncepator, tur, reiaTur, verificaPornire, exportFoaie, exporta, optimizareFoaie, gxSelecteaza,
   activeazaPush, activeazaNativ, testPush, opresteNotificari, comutaTipPush, comutaDiscret, salveazaPreferintePush, amanaPush, notificariFoaie,
-  setFiltruNout, deschideDinNout, ghidFundal, conexiuniFoaie, parolaFoaie, aspectFoaie, ajutorFoaie, automatFoaie
+  poveste, setFiltruNout, deschideDinNout, ghidFundal, conexiuniFoaie, parolaFoaie, aspectFoaie, ajutorFoaie, automatFoaie
 }));
 function ruleazaCmd(spec, el, ev){
   let a; try { a = JSON.parse(spec); } catch(e) { return; }

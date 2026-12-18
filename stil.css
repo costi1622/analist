@@ -178,7 +178,7 @@ html.inchis .hact,html.inchis #pill,html.inchis #stare{display:none}html.blocat,
 :root{--fd:SG,system-ui,sans-serif}
 .hero,.brand,h3,.val,.ks .val,.tier b,.st div[style*="font-weight:700"],.big,.fd{font-family:var(--fd);letter-spacing:-.4px}
 .hero{font-weight:700}
-body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.55;background:
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.42;background:
   radial-gradient(1px 1px at 12% 18%,#fff6 50%,transparent 51%),radial-gradient(1px 1px at 78% 9%,#fff5 50%,transparent 51%),radial-gradient(1.5px 1.5px at 63% 31%,#fff4 50%,transparent 51%),
   radial-gradient(1px 1px at 28% 72%,#fff3 50%,transparent 51%),radial-gradient(1px 1px at 88% 64%,#fff4 50%,transparent 51%),radial-gradient(1.2px 1.2px at 45% 88%,#fff3 50%,transparent 51%),
   radial-gradient(1px 1px at 5% 45%,#fff3 50%,transparent 51%),radial-gradient(1px 1px at 95% 35%,#fff3 50%,transparent 51%),
@@ -2302,3 +2302,117 @@ html.fx-redus .ritm-progres { transition: none; }
 @keyframes cerRespira { from { transform: translate3d(0,0,0) scale(1) } to { transform: translate3d(-1.2%,.8%,0) scale(1.03) } }
 @media (prefers-reduced-motion: reduce) { .home-sky::before, .home-sky::after { animation: none; } }
 .fx-redus .home-sky::before, .fx-redus .home-sky::after { animation: none; }
+
+/* ===== v0.74: direcția nouă ===== */
+/* iconițele: forma principală plină, cu gradientul aplicației; luna aurie unde are sens */
+.ico .f{fill:url(#gIcoF);opacity:.9}
+.ico .s{fill:url(#gIcoS)}
+.tic .ico .f,.vd .ico .f,.cheie .ico .f,.av.sic2 .ico .f{fill:var(--k,var(--c,currentColor));opacity:.3}
+.av.sic2 .ico .f{fill:var(--c,currentColor)}
+nav button:not(.on) .ico .f{opacity:.45}
+nav button.on .ico .f{opacity:1}
+:root[data-theme="light"] .ico .f{opacity:.75}
+
+/* sigla de pe ecranul de deblocare se desenează: planeta apare, inelul-grafic se trasează, luna se aprinde */
+.lklogo .logo{width:112px;height:112px;display:block;border-radius:26px;box-shadow:0 18px 50px -16px rgba(90,60,220,.7)}
+.lkdraw .li-f{stroke-dasharray:1;stroke-dashoffset:1;animation:liTrage 1.6s .35s cubic-bezier(.65,0,.35,1) forwards}
+.lkdraw .li-s{stroke-dasharray:1;stroke-dashoffset:1;animation:liTrage 1.2s .2s ease forwards}
+.lkdraw .li-p{transform-origin:100px 104px;animation:liPlaneta .9s cubic-bezier(.34,1.56,.64,1) both}
+.lkdraw .li-l{transform-origin:170px 76px;animation:liLuna .6s 1.75s cubic-bezier(.34,1.56,.64,1) both}
+@keyframes liTrage{to{stroke-dashoffset:0}}
+@keyframes liPlaneta{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
+@keyframes liLuna{from{transform:scale(0)}to{transform:none}}
+.lksalut{font:600 clamp(1.9rem,7vw,2.5rem)/1.1 var(--display);margin:22px 0 8px;animation:lkSus .8s .5s cubic-bezier(.22,1,.36,1) both}
+.lksub{animation:lkSus .8s .7s cubic-bezier(.22,1,.36,1) both}
+@keyframes lkSus{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+/* Acasă: propoziția zilei, cifra mare, cine a mișcat ziua */
+.cel-naratiune{font-size:clamp(1.45rem,5.6vw,2.1rem)!important;line-height:1.18!important;max-width:22ch;margin-bottom:14px!important}
+.cel-naratiune b{font-weight:600;color:#fff}
+.cel-naratiune .pos{color:#6ee7a0}.cel-naratiune .neg{color:#ff8fa3}
+#v .cel-home .hcard.erou .home-value .hero.big{--t6:clamp(2.8rem,12.5vw,4rem)!important;font-size:var(--t6)!important;text-shadow:0 6px 30px rgba(0,0,0,.55)}
+.hcard.erou .hero.big small{font-size:.32em;letter-spacing:0;margin-left:4px}
+.misc{margin-top:18px}
+.misc-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.misc-h h2{font:600 var(--t4)/1.2 var(--display);margin:0;color:#fff5fc}
+.misc-h .link{font-size:var(--t2);color:var(--ink2)}
+.misc-r{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.misc-c{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:112px;padding:12px 10px 10px;border-radius:18px;border:1px solid color-mix(in srgb,var(--k) 30%,transparent);background:linear-gradient(180deg,color-mix(in srgb,var(--k) 16%,transparent),color-mix(in srgb,var(--panel) 85%,transparent));color:var(--ink);text-align:left;cursor:pointer;overflow:hidden;transition:transform .15s}
+.misc-c:active{transform:scale(.96)}
+.misc-c.sus{--k:var(--pos)}.misc-c.jos{--k:var(--neg)}
+.misc-o{width:var(--o);height:var(--o);border-radius:50%;margin-bottom:auto;background:radial-gradient(circle at 35% 30%,#fff,var(--k) 55%,color-mix(in srgb,var(--k) 40%,#000));box-shadow:0 0 18px color-mix(in srgb,var(--k) 60%,transparent)}
+.misc-c b{font-size:var(--t2);margin-top:10px}
+.misc-c span{font-size:var(--t2);white-space:nowrap;font-weight:700;color:var(--k);font-family:var(--fd)}
+.misc-c small{font-size:var(--t1);color:var(--mut)}
+
+/* intrarea în Acasă după deblocare: blocurile urcă pe rând, sferele apar, cifra se aprinde */
+.cel-home.intrare .cel-naratiune{animation:lkSus .8s .1s cubic-bezier(.22,1,.36,1) both}
+.cel-home.intrare .hero.big{animation:cifraAprinsa 1.1s .25s cubic-bezier(.22,1,.36,1) both}
+.cel-home.intrare .kpi3>*{animation:lkSus .7s cubic-bezier(.22,1,.36,1) both}
+.cel-home.intrare .kpi3>*:nth-child(1){animation-delay:.45s}.cel-home.intrare .kpi3>*:nth-child(2){animation-delay:.52s}.cel-home.intrare .kpi3>*:nth-child(3){animation-delay:.59s}
+.cel-home.intrare .misc-c{animation:lkSus .7s calc(.7s + var(--i) * 70ms) cubic-bezier(.22,1,.36,1) both}
+.cel-home.intrare .misc-o{animation:sferaApare .8s calc(.9s + var(--i) * 70ms) cubic-bezier(.34,1.56,.64,1) both}
+.cel-home.intrare .home-aside>*{animation:lkSus .8s 1s cubic-bezier(.22,1,.36,1) both}
+.cel-home.intrare .home-aside>*+*{animation-delay:1.12s}
+@keyframes cifraAprinsa{from{opacity:0;transform:translateY(10px) scale(.96);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+@keyframes sferaApare{from{transform:scale(0);opacity:0}to{transform:none;opacity:1}}
+
+/* planeta din spatele valorii se mișcă foarte lent */
+.home-sky{animation:cerPluteste 34s ease-in-out infinite alternate}
+@keyframes cerPluteste{from{transform:scale(1.04)}to{transform:scale(1.12) translateX(-2%)}}
+
+@media (prefers-reduced-motion: reduce){.lkdraw *,.lksalut,.lksub,.cel-home.intrare *,.home-sky{animation:none!important;stroke-dashoffset:0!important}}
+html.fx-redus .lkdraw *,html.fx-redus .lksalut,html.fx-redus .lksub,html.fx-redus .cel-home.intrare *,html.fx-redus .home-sky{animation:none!important;stroke-dashoffset:0!important}
+
+/* harta zilei: plăcile apar pe rând, ca un mozaic care se aprinde */
+.tmap2 .pl{animation:placaApare .55s calc(var(--i,0) * 45ms) cubic-bezier(.22,1,.36,1) both}
+@keyframes placaApare{from{opacity:0;transform:scale(.86)}to{opacity:1;transform:none}}
+
+/* fișa poziției: o planetă în culoarea acțiunii, cu inel, se rotește încet în colț */
+.fisa .dh{position:relative;overflow:hidden}
+.fisa-planeta{position:absolute;right:-46px;top:-54px;width:150px;height:150px;border-radius:50%;pointer-events:none;opacity:.42;
+  background:radial-gradient(circle at 34% 30%,#fff 0,color-mix(in srgb,var(--c,var(--acc)) 80%,#fff) 14%,var(--c,var(--acc)) 46%,color-mix(in srgb,var(--c,var(--acc)) 35%,#000) 100%);
+  box-shadow:0 0 60px color-mix(in srgb,var(--c,var(--acc)) 45%,transparent);animation:planetaFisa .9s cubic-bezier(.34,1.56,.64,1) both}
+.fisa-planeta::after{content:"";position:absolute;left:-36px;right:-36px;top:58px;height:34px;border-radius:50%;border:2px solid color-mix(in srgb,var(--c,var(--acc)) 55%,#fff);transform:rotate(-18deg);opacity:.6}
+@keyframes planetaFisa{from{opacity:0;transform:scale(.4) rotate(-30deg)}to{opacity:.42;transform:none}}
+.fisa .dh>*:not(.fisa-planeta){position:relative}
+
+/* raportul: butoanele, apoi povestea pe tot ecranul */
+.rap-acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.rap-acts .btn{flex:1;min-width:175px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.rap-acts .btn .ico{width:16px;height:16px;stroke:currentColor}
+body.pov-deschis{overflow:hidden}
+.poveste{position:fixed;inset:0;z-index:9000;color:#fff;background:#05070c;display:flex;flex-direction:column;animation:povIntra .4s cubic-bezier(.22,1,.36,1) both;padding:max(12px,env(safe-area-inset-top)) 18px max(24px,env(safe-area-inset-bottom))}
+.poveste.pleaca{animation:povPleaca .3s ease both}
+@keyframes povIntra{from{opacity:0;transform:scale(1.04)}to{opacity:1;transform:none}}
+@keyframes povPleaca{to{opacity:0;transform:scale(.97)}}
+.pov-bg{position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,7,12,.55),rgba(5,7,12,.15) 32%,rgba(5,7,12,.82) 62%,#05070c),url(galaxie-celesta.webp) 40% 0/auto 100% no-repeat;animation:cerPluteste 40s ease-in-out infinite alternate}
+.pov-bare{position:relative;display:flex;gap:4px;z-index:2}
+.pov-bare span{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.28);overflow:hidden}
+.pov-bare span i{display:block;height:100%;width:0;background:#fff}
+.pov-bare span.gata i{width:100%}
+.pov-bare span.acum i{animation:povBara 7s linear forwards}
+@keyframes povBara{to{width:100%}}
+.pov-cap{position:relative;z-index:2;display:flex;align-items:center;gap:10px;margin-top:12px}
+.pov-cap .logo{width:32px;height:32px}.pov-cap b{flex:1;font-size:var(--t2)}
+.pov-x{width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;display:grid;place-items:center;cursor:pointer;z-index:3}
+.pov-x .ico{stroke:#fff;width:22px;height:22px}
+.pov-st,.pov-dr{position:absolute;top:110px;bottom:0;width:34%;border:0;background:none;z-index:1;cursor:pointer}.pov-st{left:0}.pov-dr{right:0;width:66%}
+.pov-scena{position:relative;z-index:2;margin-top:auto;pointer-events:none}
+.pov-ecran>*{animation:lkSus .7s cubic-bezier(.22,1,.36,1) both}
+.pov-ecran>*:nth-child(2){animation-delay:.12s}.pov-ecran>*:nth-child(3){animation-delay:.3s}.pov-ecran>*:nth-child(4){animation-delay:.45s}.pov-ecran>*:nth-child(5){animation-delay:.6s}
+.pov-eti{font-size:var(--t1);font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#c9c2ff}
+.pov-ecran h2{font:600 clamp(2rem,8.5vw,2.7rem)/1.08 var(--display);margin:10px 0 0;letter-spacing:-.01em}
+.pov-ecran h2 b{font-weight:600}.pov-ecran h2 .pos{color:#6ee7a0}.pov-ecran h2 .neg{color:#ff8fa3}
+.p-punct h2{font-size:clamp(1.55rem,6.6vw,2.1rem);line-height:1.2}
+.pov-cifra{font-size:clamp(3.5rem,17vw,5rem);font-weight:700;letter-spacing:-.04em;line-height:1;margin-top:18px}
+.pov-cifra .pos{color:#6ee7a0}.pov-cifra .neg{color:#ff8fa3}
+.pov-ecran p{color:#dfe4ec;font-size:var(--t3);line-height:1.5;margin:16px 0 0}
+.pov-lista{list-style:none;padding:0;margin:20px 0 0;display:flex;flex-direction:column;gap:10px}
+.pov-lista li{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1)}
+.pov-lista li.sus{--k:var(--pos)}.pov-lista li.jos{--k:var(--neg)}
+.pov-lista li i{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,var(--k) 55%,#000);box-shadow:0 0 16px var(--k);animation:sferaApare .7s .4s cubic-bezier(.34,1.56,.64,1) both}
+.pov-lista li b{flex:1}.pov-lista li span{font-weight:700;color:var(--k)}.pov-lista li small{color:#aab4c2;width:54px;text-align:right}
+.pov-act{pointer-events:auto;margin-top:22px;width:100%;height:54px;font-size:var(--t3)}
+@media (prefers-reduced-motion: reduce){.poveste,.poveste *{animation:none!important}.pov-bare span.acum i{width:100%}}
+html.fx-redus .poveste,html.fx-redus .poveste *,html.fx-redus .tmap2 .pl,html.fx-redus .fisa-planeta{animation:none!important}
+@media (prefers-reduced-motion: reduce){.tmap2 .pl,.fisa-planeta{animation:none!important}}

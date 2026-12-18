@@ -122,7 +122,8 @@ export async function etoroPositions(env, ronPerUSD, toate = null) {
     const rate = +(pick(p, 'closeRate') ?? pick(pick(p, 'unrealizedPnL') || {}, 'closeRate') ?? 0);
     const g = byId[id] ||= { id, amount: 0, pnl: 0, units: 0, rate, loturi: [] };
     g.amount += amount; g.pnl += pnl; g.units += units; g.rate = rate || g.rate;
-    if (data) g.loturi.push({ data, usd: amount });
+    // v0.50: și unitățile lotului, ca istoricul să știe câte acțiuni ai cumpărat în fiecare zi (nu doar câți dolari)
+    if (data) g.loturi.push({ data, usd: amount, ...(units > 0 ? { units } : {}) });
   }
   const ids = Object.keys(byId);
   const names = await etoroInstrumentNames(env, [...new Set([...ids,...(toate||[]).map(t=>String(t.instr)).filter(x=>/^\d+$/.test(x))])]);
@@ -237,20 +238,32 @@ export async function fhRezultate(env, azi, simboluri) {
 }
 
 // ---------- BNR (cursul oficial, folosit și pentru impozit) ----------
+// v0.50: atributele pot veni în orice ordine și cu spații în plus (currency/multiplier), ca la orice XML
 function parseBNR(xml) {
-  const zile = {};
-  for (const m of xml.matchAll(/<Cube date="(\d{4}-\d{2}-\d{2})">([\s\S]*?)<\/Cube>/g)) {
+  const zile = {}, at = (t, n) => (t.match(new RegExp(`\\b${n}\\s*=\\s*"([^"]*)"`)) || [])[1];
+  for (const m of String(xml).matchAll(/<Cube\b([^>]*)>([\s\S]*?)<\/Cube>/g)) {
+    const data = at(m[1], 'date'); if (!/^\d{4}-\d{2}-\d{2}$/.test(data || '')) continue;
     const r = {};
-    for (const x of m[2].matchAll(/<Rate currency="([A-Z]{3})"(?: multiplier="(\d+)")?>([\d.]+)<\/Rate>/g)) r[x[1]] = +x[3] / (+x[2] || 1);
-    zile[m[1]] = r;
+    for (const x of m[2].matchAll(/<Rate\b([^>]*)>\s*([\d.]+)\s*<\/Rate>/g)) { const c = at(x[1], 'currency'), k = +(at(x[1], 'multiplier') || 1);
+      if (/^[A-Z]{3}$/.test(c || '') && +x[2] > 0) r[c] = +x[2] / (k || 1); }
+    if (Object.keys(r).length) zile[data] = r;
   }
   return zile;
 }
+// v0.50: cursul de azi, de la două adrese (ca arhiva anuală). Un răspuns fără cursuri e o eroare cu motiv, nu o tăcere:
+// până acum, o pagină fără XML (de exemplu o verificare anti-robot) lăsa cursul dedus din Trading 212 fără niciun mesaj.
 export async function bnrAzi() {
-  const r = await fetch('https://www.bnr.ro/nbrfxrates.xml');
-  if (!r.ok) throw new Error(`BNR → HTTP ${r.status}`);
-  const z = parseBNR(await r.text()); const d = Object.keys(z).sort().pop();
-  return d ? { data: d, ...z[d] } : null;
+  let ult = 'fără răspuns';
+  for (const g of ['https://www.bnr.ro', 'https://curs.bnr.ro']) {
+    try {
+      const r = await fetch(`${g}/nbrfxrates.xml`);
+      if (!r.ok) { ult = `${g.slice(8)} → HTTP ${r.status}`; continue; }
+      const t = await r.text(), z = parseBNR(t), d = Object.keys(z).sort().pop();
+      if (d && z[d].USD > 0) return { data: d, ...z[d] };
+      ult = `${g.slice(8)} a răspuns fără cursuri (${t.length} caractere${/<html/i.test(t) ? ', o pagină web în loc de XML' : ''})`;
+    } catch (e) { ult = `${g.slice(8)}: ${e.message}`; }
+  }
+  throw new Error(ult);
 }
 // v0.43: arhiva anuală e publicată și pe curs.bnr.ro; dacă adresa veche nu răspunde sau nu are cursuri, se încearcă a doua.
 export async function bnrAn(an) {

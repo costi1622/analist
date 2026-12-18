@@ -49,7 +49,7 @@ async function citestePozitii(env, erori, conex = {}, extra = {}) {
       if (sum) extra.t212Sumar = sum; }
     catch (e) { erori.push(`Trading 212: ${e.message}`); conex.t212 = { stare: 'eroare', mesaj: sfat('t212', e.message) || e.message }; }
   }
-  try { const r = await pB; if (r.e) throw r.e; const b = r.b; if (b?.USD) { fx = { ...b, sursa: 'BNR' }; conex.bnr = { stare: 'ok', mesaj: `1 USD = ${b.USD} lei` }; } }
+  try { const r = await pB; if (r.e) throw r.e; const b = r.b; if (!(b?.USD > 0)) throw new Error('răspuns fără cursul USD'); fx = { ...b, sursa: 'BNR' }; conex.bnr = { stare: 'ok', mesaj: `1 USD = ${b.USD} lei` }; }
   catch (e) { erori.push(`Curs BNR: ${e.message}. Se folosește cursul dedus din Trading 212.`); conex.bnr = { stare: 'eroare', mesaj: 'Se folosește cursul dedus din Trading 212.' }; }
   const cursCont = m => m==='RON' ? 1 : fx[m];
   if (positions.some(p=>!(cursCont(p.contValuta)>0))) {
@@ -629,7 +629,9 @@ async function banii(env, KV, snap, positions, fx, azi, erori, market = {}) {
     const zileBnr = Object.keys(bnr).sort();
     const curs = (d, m) => { let lo = 0, hi = zileBnr.length - 1, r = -1; while (lo <= hi) { const k = (lo + hi) >> 1; if (zileBnr[k] <= d) { r = k; lo = k + 1; } else hi = k - 1; }
       return (r >= 0 ? bnr[zileBnr[r]]?.[m] : null) || fx[m] || null; };
-    const poz = positions.filter(p=>p.symbol===canon(p.symbol)).map(p => { const s = canon(p.symbol), sp = snap.pozitii.find(x => x.symbol === s), se = market[s]?.serie || sp?.serie;
+    // v0.50: toate pozițiile, și cele cu alt simbol pentru aceeași companie (GOOG la eToro = GOOGL): înainte erau aruncate,
+    // iar valoarea lor lipsea din istoricul zilnic și din estimarea randamentului (prețul seriei e al simbolului canonic)
+    const poz = positions.map(p => { const s = canon(p.symbol), sp = snap.pozitii.find(x => x.symbol === s), se = market[s]?.serie || sp?.serie;
       return { cont: p.broker, sym: p.symbol, qty: p.qty, valueRON: p.valueRON, d: se?.d, c: se?.c, moneda: sp?.moneda || monedaOf(s), loturi: p.loturi }; }).filter(p => p.d?.length);
     snap.evolutie = evolutieConturi(poz, executiiRON.map(x => ({ data: x.data, sym: x.symbol, tip: x.tip, lei: x.lei, unitati:x.unitati })), curs, vwIst?.d?.length ? vwIst : market.VWCE?.serie);
   } catch (e) { erori.push(`Evoluția conturilor: ${e.message}`); }

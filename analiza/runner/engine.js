@@ -913,8 +913,10 @@ export function evolutieConturi(poz, exec, curs, vw, n = 260) {
       const idx = d => { let i = zile.findIndex(z => z >= d); return i < 0 ? fin + 1 : i; };
       let q;
       if (cont === 'eToro' && p.loturi?.length) {
-        const tot = p.loturi.reduce((a, l) => a + (l.usd || 0), 0) || 1;
-        q = zile.map(z => qn * p.loturi.reduce((a, l) => a + (!l.data || l.data <= z ? (l.usd || 0) : 0), 0) / tot);
+        // v0.50: cu unitățile fiecărui lot (din eToro), câte acțiuni aveai în fiecare zi; fără ele, ca înainte, după dolari
+        // (aproximare: presupune același preț la toate cumpărările)
+        const k = p.loturi.every(l => l.units > 0) ? 'units' : 'usd', tot = p.loturi.reduce((a, l) => a + (l[k] || 0), 0) || 1;
+        q = zile.map(z => qn * p.loturi.reduce((a, l) => a + (!l.data || l.data <= z ? (l[k] || 0) : 0), 0) / tot);
       } else {
         q = zile.map(() => qn);
         for (const e of exec.filter(x => x.sym === p.sym)) {

@@ -2469,15 +2469,20 @@ html.deruleaza .home-sky::before,html.deruleaza .home-sky::after,html.deruleaza 
 .ritm-banda{display:flex;flex-direction:column;gap:10px;width:100%;margin-top:16px;padding:14px 16px;border-radius:20px;border:1px solid color-mix(in srgb,#fff 12%,transparent);background:color-mix(in srgb,var(--panel2) 60%,transparent);color:#fff5fc;text-align:left;cursor:pointer;font:inherit;transition:transform .15s}
 .ritm-banda:active{transform:scale(.985)}
 .rb-cap{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}.rb-cap b{font:600 var(--t4)/1.2 var(--display)}.rb-cap small{font-size:var(--t1);color:#d0cce6}
-.rb-bare{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px;align-items:end;height:56px}
-.rb-bare i{display:block;height:var(--h);border-radius:5px;background:color-mix(in srgb,#9a8cff 45%,#1a2135);transform-origin:bottom}
-.rb-bare i.ok{background:linear-gradient(180deg,#89d9cb,color-mix(in srgb,#89d9cb 45%,#1a2135))}
-.rb-bare i.sub{background:linear-gradient(180deg,#f8c58c,color-mix(in srgb,#f8c58c 40%,#1a2135))}
-.rb-bare i.gol{background:rgba(255,255,255,.12)}
-.rb-bare i.acum{background:linear-gradient(180deg,#fff,#b9a8ff);box-shadow:0 0 14px rgba(185,168,255,.6)}
-.cel-home.intrare .rb-bare i{animation:rbCreste .7s calc(.8s + var(--i) * 40ms) cubic-bezier(.22,1,.36,1) both}
-@keyframes rbCreste{from{transform:scaleY(0)}to{transform:none}}
-.rb-luni{display:flex;justify-content:space-between;font-size:var(--t1);color:#b9b3d6;margin-top:-4px}
+.rb-graf{position:relative;display:block;height:96px;margin-top:2px}
+.rb-bare{position:absolute;inset:0;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px}
+.rb-c{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;padding-bottom:16px}
+.rb-c i{display:block;width:100%;height:calc(var(--h) * .62);min-height:3px;border-radius:5px 5px 3px 3px;background:color-mix(in srgb,#9a8cff 45%,#1a2135);transform-origin:bottom}
+.rb-c small{font-size:10px;line-height:1;color:#d0cce6;margin-bottom:4px;white-space:nowrap;font-weight:600}
+.rb-c em{position:absolute;bottom:0;font-style:normal;font-size:10px;color:#9f99c4;line-height:1}
+.rb-c.ok i{background:linear-gradient(180deg,#89d9cb,color-mix(in srgb,#89d9cb 40%,#1a2135))}
+.rb-c.sub i{background:linear-gradient(180deg,#f8c58c,color-mix(in srgb,#f8c58c 40%,#1a2135))}
+.rb-c.gol i{background:rgba(255,255,255,.1);height:3px}
+.rb-c.acum i{background:linear-gradient(180deg,#fff,#b9a8ff);box-shadow:0 0 14px rgba(185,168,255,.6)}
+.rb-c.acum small,.rb-c.acum em{color:#fff;font-weight:700}
+.rb-buget{position:absolute;left:0;right:0;bottom:calc(16px + 80px * .62 * var(--b));border-top:1px dashed rgba(255,255,255,.35);pointer-events:none}
+.rb-buget em{position:absolute;left:0;top:-15px;font-style:normal;font-size:10px;color:#d0cce6;background:color-mix(in srgb,#1a2135 70%,transparent);padding:0 4px;border-radius:4px}
+.cel-home.intrare .rb-c i{animation:rbCreste .7s calc(.8s + var(--i) * 40ms) cubic-bezier(.22,1,.36,1) both}
 .rb-jos{display:flex;align-items:center;gap:10px;border-top:1px solid rgba(255,255,255,.1);padding-top:10px}
 .rb-jos>span:first-child{flex:1;display:flex;flex-direction:column}.rb-jos small{font-size:var(--t1);color:#d0cce6}.rb-jos b{font-size:var(--t4);font-family:var(--fd)}.rb-jos em{font-style:normal;font-size:var(--t2);color:#d0cce6;font-weight:500}
 .rb-st{font-size:var(--t1);font-weight:700;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.1);color:#ece7ff}
@@ -2513,3 +2518,8 @@ html.fx-redus .sk75 .skb i{animation:none}
 /* cu două cifre (fără „Azi”), stau una lângă alta */
 #v .cel-home .kpi3:has(>:nth-child(2):last-child) .home-kpi:first-child{grid-column:auto;border-bottom:0!important}
 #v .cel-home .kpi3:has(>:nth-child(2):last-child) .home-kpi:nth-child(2){border-inline-start:1px solid var(--line)!important}
+
+/* ===== v0.76 ===== */
+/* două cifre sub valoare: două coloane egale la orice lățime (regula de desktop avea trei, iar a treia rămânea goală) */
+#v .cel-home .erou .kpi3:has(>:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.rb-c.nec i{background:linear-gradient(180deg,#b9a8ff,color-mix(in srgb,#b9a8ff 35%,#1a2135))}

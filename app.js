@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.75.0';
+const APP_VER = '0.76.0';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -1968,7 +1968,13 @@ function drepturiAutor(){
     ${li(['<b class="ink">Rotea Bebi Dumitru</b>: permisiune de utilizare din 31 octombrie 2026. Uz personal, necomercial și netransferabil, pentru propriile conturi, pe repo-ul lui privat. Poate fi retrasă oricând de autor.'])}
     <p class="sub" style="margin:16px 0 4px">Pentru orice altă utilizare e nevoie de acordul scris al autorului, Constantin Enache.</p>`);
 }
-function setPerioada(k){ if (S.perioada===k) return; S.perioada=k; save(); vib(); render(); }
+// v0.76: pe Acasă, schimbarea perioadei redesenează doar graficul; înainte se reconstruia toată pagina (lista de poziții
+// își relua animația de intrare și părea că se reîmprospătează)
+function setPerioada(k){ if (S.perioada===k) return; S.perioada=k; save(); vib();
+  const box = VIEW==='azi' && document.querySelector('#v .home-market');
+  if (box && SNAP) { const C = CONTURI.some(([x])=>x===S.cont) ? S.cont : 'toate', ist = (IST||[]).filter(x=>Number.isFinite(x.totalRON)).slice(-60), g = graficCont(C, ist);
+    if (g) { box.innerHTML = `<h2>Evoluția portofoliului</h2>${g}`; montaGrafice(); box.querySelector(`.pseg button[aria-pressed="true"], .pseg .on`)?.focus({preventScroll:true}); return; } }
+  render(); }
 const SERIE_TU = (v, nume='Portofoliul tău') => ({name:nume, short:'Tu', v, color:'--tu', w:2.2});
 const SERIE_VWCE = (v, nume='Aceleași depuneri, numai în VWCE') => ({name:nume, short:'VWCE', v, color:'--vwce', dash:1, w:1.6});
 const GR = {}; let grId = 0;
@@ -2187,14 +2193,16 @@ function continutRitm(d,curenta){
 function ritmBanda(){
   if (!M?.istoricRitmInvestitii) return '';
   const {luni} = dateRitmAcasa(), d = luni.at(-1), p = ritmProcent(d);
-  const mx = Math.max(...luni.map(x=>x.investit||0), d.buget||0, 1), facute = luni.filter(x=>ritmProcent(x)>=100).length;
+  const buget = d.buget || 0, mx = Math.max(...luni.map(x=>x.investit||0), buget, 1), facute = luni.filter(x=>ritmProcent(x)>=100).length;
   const stare = p==null ? ['','Fără buget setat'] : p>=100 ? ['ok','Buget acoperit'] : d.investit>0 ? ['sub',`Mai ai ${S.privat?'•••':nf(ritmRamas(d),0)+' lei'}`] : ['sub','Încă nimic luna asta'];
+  const k = v => v >= 1000 ? nf(v/1000, v%1000 ? 1 : 0)+'k' : nf(v,0); // sumă scurtă deasupra barei
+  // v0.76: fiecare bară are suma deasupra și inițiala lunii dedesubt; linia punctată e bugetul lunar
   return `<button type="button" class="ritm-banda" data-c="${A('go','plan')}" aria-label="Ritmul investițiilor, ultimele 12 luni. ${esc(stare[1])}. Deschide planul.">
     <span class="rb-cap"><b>Ritmul investițiilor</b><small>${facute} din 12 luni cu bugetul acoperit</small></span>
-    <span class="rb-bare" aria-hidden="true">${luni.map((x,i)=>{ const v = x.investit||0, h = Math.max(6, v/mx*100), st = x===d ? 'acum' : ritmProcent(x)>=100 ? 'ok' : v>0 ? 'sub' : 'gol';
-      return `<i class="${st}" style="--h:${h.toFixed(0)}%;--i:${i}"></i>`; }).join('')}</span>
-    <span class="rb-luni" aria-hidden="true"><span>${esc(ritmLunaNume(luni[0].luna).slice(0,3).toLowerCase())}</span><span>${esc(ritmLunaNume(d.luna).slice(0,3).toLowerCase())}</span></span>
-    <span class="rb-jos"><span><small>${esc(ritmLunaNume(d.luna))}</small><b class="num">${d.investit==null?'–':S.privat?'•••':nf(d.investit,0)}${d.buget>0?` <em>din ${S.privat?'•••':nf(d.buget,0)} lei</em>`:''}</b></span><span class="rb-st ${stare[0]}">${esc(stare[1])}</span>${ic('chev')}</span>
+    <span class="rb-graf" aria-hidden="true">${buget>0?`<span class="rb-buget" style="--b:${(buget/mx).toFixed(3)}"><em>buget ${S.privat?'•••':k(buget)}</em></span>`:''}
+      <span class="rb-bare">${luni.map((x,i)=>{ const v = x.investit, h = v>0 ? Math.max(4, v/mx*100) : 0, st = x===d ? 'acum' : ritmProcent(x)>=100 ? 'ok' : v>0 && ritmProcent(x)==null ? 'nec' : v>0 ? 'sub' : 'gol'; // nec = fără buget cunoscut pentru luna aceea
+        return `<span class="rb-c ${st}" style="--i:${i}"><small class="num">${v>0 ? (S.privat?'•':k(v)) : x.investit==null ? '' : '0'}</small><i style="--h:${h.toFixed(1)}%"></i><em>${esc(ritmLunaNume(x.luna).slice(0,1))}</em></span>`; }).join('')}</span></span>
+    <span class="rb-jos"><span><small>${esc(ritmLunaNume(d.luna))}${d.estimat?' · estimat':''}</small><b class="num">${d.investit==null?'–':S.privat?'•••':nf(d.investit,0)}${d.buget>0?` <em>din ${S.privat?'•••':nf(d.buget,0)} lei</em>`:''}</b></span><span class="rb-st ${stare[0]}">${esc(stare[1])}</span>${ic('chev')}</span>
   </button>`;
 }
 function ritmAcasa(inPlan=false){
@@ -2433,7 +2441,7 @@ const ICO = {
   play:'<path d="M8 5.5v13l10.5-6.5z"/>',
   jos:'<path d="M6 9.5l6 6 6-6"/>',
   invata:'<path class="f" d="M2.5 9.5 12 5l9.5 4.5L12 14z"/><path d="M6.5 11.6V16c3 2.6 8 2.6 11 0v-4.4M21.5 9.5v5"/><circle class="s" cx="21.5" cy="16.8" r="1.7"/>',
-  setari:'<path class="f" d="M12 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9z"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle class="s" cx="12" cy="12" r="1.6"/>',
+  setari:'<path class="f" d="M19.04 9.71 L21.38 9.94 L21.38 14.06 L19.04 14.29 L18.59 15.36 L20.09 17.18 L17.18 20.09 L15.36 18.59 L14.29 19.04 L14.06 21.38 L9.94 21.38 L9.71 19.04 L8.64 18.59 L6.82 20.09 L3.91 17.18 L5.41 15.36 L4.96 14.29 L2.62 14.06 L2.62 9.94 L4.96 9.71 L5.41 8.64 L3.91 6.82 L6.82 3.91 L8.64 5.41 L9.71 4.96 L9.94 2.62 L14.06 2.62 L14.29 4.96 L15.36 5.41 L17.18 3.91 L20.09 6.82 L18.59 8.64Z"/><path d="M19.04 9.71 L21.38 9.94 L21.38 14.06 L19.04 14.29 L18.59 15.36 L20.09 17.18 L17.18 20.09 L15.36 18.59 L14.29 19.04 L14.06 21.38 L9.94 21.38 L9.71 19.04 L8.64 18.59 L6.82 20.09 L3.91 17.18 L5.41 15.36 L4.96 14.29 L2.62 14.06 L2.62 9.94 L4.96 9.71 L5.41 8.64 L3.91 6.82 L6.82 3.91 L8.64 5.41 L9.71 4.96 L9.94 2.62 L14.06 2.62 L14.29 4.96 L15.36 5.41 L17.18 3.91 L20.09 6.82 L18.59 8.64Z"/><circle cx="12" cy="12" r="3.2"/><circle class="s" cx="12" cy="12" r="1.3"/>',
   refresh:'<path class="f" d="M12 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z"/><path d="M19.5 8.5A8 8 0 0 0 4.6 9M4.5 15.5A8 8 0 0 0 19.4 15M19.5 4v4.5H15M4.5 20v-4.5H9"/>',
   lacat:'<path class="f" d="M5 11.5A1.5 1.5 0 0 1 6.5 10h11a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5z"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/><circle class="s" cx="12" cy="15.5" r="1.8"/>',
   harta:'<path class="f" d="M3.5 4.5h9v15h-9zM14 4.5h6.5v8H14zM14 14h6.5v5.5H14z"/><circle class="s" cx="17.25" cy="8.5" r="1.5"/>',
@@ -3680,10 +3688,13 @@ const VITRINA = 5, UNIV_N = () => (SNAP.candidati||[]).filter(c=>!c.symbol.match
 function recomandariHTML(pr){
   const al = aleseAcum(), d = decizii(), refuz = Object.keys(d).filter(k=>d[k]?.r==='nu');
   let h = `<div class="sec"><h2>Idei de diversificare ${q('etfrec')}</h2>${refuz.length?`<button class="link" data-c="${A('refuzuri')}">Refuzate (${refuz.length}) ›</button>`:''}</div>`;
-  if (al.length) h += `<div class="card grp">${al.map(k=>{ const v=SNAP.virtuale?.find(x=>x.symbol===k); return `<div class="it" style="--k:var(--pos)"><span class="ib2">${ic(v&&!v.etf?'stea':'nucleu')}</span><span class="tx"><b>${esc(k)} · ales de tine</b><small>${v?`În planul lunar, cu ținta de ${nf(v.tinta||0,1)}%. Dispare de aici când apare în cont.`:'Îl ai deja în cont.'}</small></span><button class="link" data-c="${A('decideETF',k,'anuleaza')}">Anulează</button></div>`; }).join('')}</div>`;
+  const alNec = al.filter(k=>!SNAP.pozitii.some(p=>p.symbol===k && !p.virtual)); // cele cumpărate apar deja ca poziții
+  if (alNec.length) h += `<div class="card grp">${alNec.map(k=>{ const v=SNAP.virtuale?.find(x=>x.symbol===k); return `<div class="it" style="--k:var(--pos)"><span class="ib2">${ic(v&&!v.etf?'stea':'nucleu')}</span><span class="tx"><b>${esc(k)} · ales de tine</b><small>${v?`În planul lunar, cu ținta de ${nf(v.tinta||0,1)}%. Dispare de aici când apare în cont.`:'Îl ai deja în cont.'}</small></span><button class="link" data-c="${A('decideETF',k,'anuleaza')}">Anulează</button></div>`; }).join('')}</div>`;
   if (!planDateComplete()) return h + '<div class="card sub">Ideile noi sunt suspendate până când poți verifica datele portofoliului.</div>';
   if (!M) return h + '<div class="card sub">Ideile reapar după încărcarea motorului de analiză.</div>';
   const rec = recomandari(), ra = recomandariActiuni();
+  const du = UNIV_DATA(), zileDu = du ? Math.round((Date.parse(ziBucuresti())-Date.parse(du))/864e5) : null;
+  if (zileDu != null && zileDu > 10) h += `<div class="al" style="margin:0 0 12px">Datele ideilor (prețuri, RSI, medii) sunt din ${esc(ziRo(du))}, de acum ${zileDu} zile. Scorurile și „merită acum” pot fi depășite până la următoarea analiză completă.</div>`;
   h += `<details class="dd" ${PLAN_DESC('etf')?'open':''} data-tg="${A('comutaPlan','etf','$el')}"><summary><span class="tic" style="--k:var(--acc)">${ic('nucleu')}</span><span class="tx"><b>ETF-uri</b><small>${rec.length?`${Math.min(rec.length,VITRINA)} ${Math.min(rec.length,VITRINA)===1?'idee':'idei'}${rec.length>VITRINA?`, încă ${rec.length-VITRINA} în rezervă`:''}`:'nimic nou acum'}</small></span><span class="chev">${ic('jos')}</span></summary><div class="ddb">
     ${rec.length ? rec.slice(0, S.etfToate ? rec.length : VITRINA).map(cardRec).join('') : `<div class="sub" style="padding:4px 2px 12px">Ai acoperit deja ideile principale${refuz.length?' sau le-ai refuzat':''}.</div>`}
     ${rec.length > VITRINA ? `<button class="btn ghost" style="margin:4px 0 12px" data-c="${A('comutaEtfToate')}">${S.etfToate ? 'Arată doar primele '+VITRINA : `Arată toate cele ${rec.length} ETF-uri`}</button>` : ''}
@@ -3703,7 +3714,11 @@ function refuzuri(){
 async function decideETF(k, r){
   if (!V || doarCitire()) return;
   const azi = new Date().toISOString().slice(0,10), v = V.profil || {...profilUser(), alerte: alerte()};
-  const d = {...(v.decizii||{})}, al = [...(v.alese||[])], inainte = al.join();
+  // v0.76: ideile alese pe care le-ai cumpărat între timp sunt deja poziții reale: le scot din listă (ocupau unul din cele 10 locuri
+  // pentru totdeauna, iar după 10 alegeri, a unsprezecea dispărea fără niciun mesaj)
+  const reale = new Set(SNAP.pozitii.filter(p=>!p.virtual).map(p=>p.symbol));
+  const d = {...(v.decizii||{})}, inainte = (v.alese||[]).join(), al = (v.alese||[]).filter(x=>!reale.has(x));
+  if (r === 'da' && !al.includes(k) && al.length >= 10) { toast('Ai deja 10 idei alese, încă necumpărate. Renunță la una ca să alegi alta.'); return; }
   if (r === 'anuleaza') { delete d[k]; const i = al.indexOf(k); if (i >= 0) al.splice(i, 1); }
   else { d[k] = {r, data: azi}; if (r === 'da' && !al.includes(k)) al.push(k); }
   V.profil = {...v, decizii: d, alese: al.slice(0,10)}; syncDetecteaza();
@@ -4391,7 +4406,7 @@ function gxBgInit(cv){
     gl.useProgram(pr); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     const U = {}; ['uR','uT','uS','uPhi','uTilt','uPar','uDim','uMood'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
-    return { cv, size(W, H, dpr){ const q = Math.min(dpr, 2) * .55; cv.width = Math.max(2, Math.round(W*q)); cv.height = Math.max(2, Math.round(H*q)); },
+    return { cv, q: GX.calit ?? .9, size(W, H, dpr){ const q = Math.min(dpr, 2) * this.q; cv.width = Math.max(2, Math.round(W*q)); cv.height = Math.max(2, Math.round(H*q)); },
       draw(t, phi, tilt, par, dim, mood, zoom){ gl.viewport(0, 0, cv.width, cv.height); gl.uniform2f(U.uR, cv.width, cv.height); gl.uniform1f(U.uT, t); gl.uniform1f(U.uS, zoom||2.05); gl.uniform1f(U.uPhi, phi); gl.uniform1f(U.uTilt, tilt);
         gl.uniform2f(U.uPar, par[0], par[1]); gl.uniform1f(U.uDim, dim); gl.uniform3f(U.uMood, mood[0], mood[1], mood[2]); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } };
   } catch (e) { return null; }
@@ -4460,7 +4475,7 @@ function galaxie(){
   Object.assign(GX, { on:true, D, st }); GX.sfere = GX.sfere || new Map();
   const ctx = cv.getContext('2d'); let disc = GX.disc || null;
   let W=0, H=0, dpr=1;
-  const rS = gxRng(90001), SPEC = ['#fff4e8','#fff4e8','#f8f7ff','#f8f7ff','#cad8ff','#9bb0ff','#ffd2a1','#ffd2a1','#ffad6e'], stele = Array.from({length:96},()=>{ const m = Math.pow(rS(),3);
+  const rS = gxRng(90001), SPEC = ['#fff4e8','#fff4e8','#f8f7ff','#f8f7ff','#cad8ff','#9bb0ff','#ffd2a1','#ffd2a1','#ffad6e'], stele = Array.from({length:GX_LIN ? 220 : 170},()=>{ const m = Math.pow(rS(),3);
     return { x:rS(), y:rS(), r:.5+m*1.7, f:rS()*6.28, z:rS(), c:SPEC[(rS()*SPEC.length)|0], m }; });
   const marime = () => { const r=cv.getBoundingClientRect(); dpr=Math.min(devicePixelRatio||1,3); W=r.width; H=r.height; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); GX.bg?.size(W, H, dpr); };
   marime(); GX.marime = marime; GX.bg = gxBgInit($('gxbg')); if (GX.bg) { GX.bg.size(W, H, dpr); $('gxbg').style.opacity = 1; } else if ($('gxbg')) $('gxbg').style.display = 'none';
@@ -4479,7 +4494,9 @@ function galaxie(){
     const activ = st.drag || Math.abs(st.vy)>=0.0004 || st.met;
     if (!activ && SHEET_ON()) { GX.raf = requestAnimationFrame(cadru); return; }
     // se rotește tot timpul cât o vezi; după 20 s fără atingere coboară la 20 de cadre pe secundă (telefon: 32 / 20)
-    if (!calm && !st.drag && now-(GX.ult||0) < (now-(GX.atins||0)>20000&&!activ ? 46 : GX_LIN ? 20 : 29)) { GX.raf = requestAnimationFrame(cadru); return; }
+    // v0.76: 60 de cadre pe secundă cât te uiți (30 după 20 s fără atingere), dacă telefonul ține pasul; altfel 34 ca înainte
+    if (!calm && !st.drag && now-(GX.ult||0) < (now-(GX.atins||0)>20000&&!activ ? 33 : GX.rapid === false ? 29 : 15)) { GX.raf = requestAnimationFrame(cadru); return; }
+    const t0c = performance.now();
     const pas = Math.min((now-(GX.ult||now))/16.7, 3) || 1; GX.ult = now;
     const t = calm ? 0 : (now - st.t0)/1000;
     if (!st.drag) { st.yaw += st.vy*pas; st.vy *= Math.pow(0.94, pas); if (!calm && Math.abs(st.vy)<0.0004) st.yaw += 0.0012*pas; }
@@ -4531,6 +4548,9 @@ function galaxie(){
       const ales = !st.concentrare && st.sel===o.p.symbol;
       const slab = st.concentrare && !o.o.plin && !ring;
       ctx.globalAlpha = slab ? .58 : 1;
+      // v0.76: o lumină slabă în culoarea atmosferei, pe partea dinspre soare: planetele nu mai par decupate pe fundal
+      { const ac = GX_ATM[o.tip] || [200,210,255], ug0 = Math.atan2(cy-q.y,cx-q.x), gx0 = q.x+Math.cos(ug0)*r*.35, gy0 = q.y+Math.sin(ug0)*r*.35, g = ctx.createRadialGradient(gx0,gy0,r*.6,q.x,q.y,r*1.75);
+        g.addColorStop(0,`rgba(${ac[0]},${ac[1]},${ac[2]},.2)`); g.addColorStop(1,`rgba(${ac[0]},${ac[1]},${ac[2]},0)`); ctx.globalCompositeOperation='lighter'; ctx.fillStyle=g; ctx.beginPath(); ctx.arc(q.x,q.y,r*1.75,0,6.283); ctx.fill(); ctx.globalCompositeOperation='source-over'; }
       const ug = Math.atan2(cy-q.y,cx-q.x); if (ring) { inel(o,false); sombraInel(o,false,ug); }
       const rot = calm ? 0 : (ales ? t*.65 : t*(.05+((o.sd*.137)%1)*.07))%12, faza=Math.floor(rot);
       const img = sfera(o,r,ug,buget,faza);
@@ -4615,6 +4635,13 @@ function galaxie(){
     ctx.textBaseline = 'alphabetic';
     ctx.globalAlpha = 1;
     GX.cadru = P_;
+    // calitate adaptivă: media timpului de desen pe ~40 de cadre; peste 14 ms coboară rezoluția fundalului și cadrele,
+    // sub 7 ms o urcă înapoi (până la rezoluția ecranului). Așa galaxia arată cât de bine poate telefonul, fără sacadări.
+    { const dt = performance.now() - t0c; GX.med = GX.med == null ? dt : GX.med*.95 + dt*.05; GX.nc = (GX.nc||0)+1;
+      if (GX.nc % 40 === 0 && GX.bg) { const q0 = GX.bg.q;
+        if (GX.med > 14 && GX.bg.q > .55) { GX.bg.q = Math.max(.55, GX.bg.q - .15); GX.rapid = false; }
+        else if (GX.med < 7 && GX.bg.q < 1) { GX.bg.q = Math.min(1, GX.bg.q + .1); GX.rapid = true; }
+        if (GX.bg.q !== q0) { GX.calit = GX.bg.q; GX.bg.size(W, H, dpr); } } }
     if (!calm && !document.hidden) GX.raf = requestAnimationFrame(cadru); else GX.on=false;
   }
   cv.onpointerdown = e => { GX.atins = performance.now(); if (!GX.on) { GX.on=true; GX.raf=requestAnimationFrame(cadru); } st.drag = {x:e.clientX, y:e.clientY, x0:e.clientX, y0:e.clientY, tm:performance.now()}; cv.setPointerCapture(e.pointerId); };

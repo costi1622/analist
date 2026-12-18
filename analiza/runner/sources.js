@@ -80,7 +80,10 @@ export async function t212Positions(env) {
 export async function t212Sumar(env) {
   const base = env.T212_ENV === 'demo' ? 'https://demo.trading212.com' : 'https://live.trading212.com';
   const j = await getJSON(`${base}/api/v0/equity/account/summary`, { Authorization: 'Basic ' + btoa(`${env.T212_KEY}:${env.T212_SECRET}`) });
-  return { investit: j.investments?.currentValue ?? null, cost: j.investments?.totalCost ?? null, cash: j.cash?.availableToTrade ?? null, moneda: j.currency };
+  // v0.51: numerarul întreg (disponibil + rezervat pentru ordine + în pie-uri), pentru bilanțul banilor
+  const c = j.cash || {}, n = x => Number.isFinite(+x) ? +x : 0;
+  return { investit: j.investments?.currentValue ?? null, cost: j.investments?.totalCost ?? null, cash: c.availableToTrade ?? null,
+    cashTotal: c.availableToTrade == null ? null : n(c.availableToTrade) + n(c.reservedForOrders) + n(c.inPies), moneda: j.currency };
 }
 
 // Lista instrumentelor pe care le poți cumpăra la Trading 212 (permisiunea „Metadata” a cheii). Se citește o dată pe săptămână.
@@ -361,6 +364,29 @@ export async function t212Dividende(env, stiute = new Set(), dela = null, maxPag
   }
   return {dividende:out, urm:urm || null};
 }
+// v0.51: banii intrați și ieșiți din cont (depuneri, retrageri, transferuri între conturile Trading 212), pentru bilanțul banilor.
+// Comisioanele (FEE) nu sunt bani puși de tine: rămân în randament. Suma e în moneda contului.
+export async function t212Tranzactii(env, stiute = new Set(), dela = null, maxPagini = 3) {
+  const base = env.T212_ENV === 'demo' ? 'https://demo.trading212.com' : 'https://live.trading212.com';
+  const auth = 'Basic ' + btoa(`${env.T212_KEY}:${env.T212_SECRET}`);
+  let urm = dela || '/api/v0/history/transactions?limit=50', out = [], pagini = 0;
+  while (urm && pagini < maxPagini) {
+    await t212Rand('transactions', env);
+    const j = await getJSON(base + urm, { Authorization: auth }); pagini++;
+    let gata = false;
+    for (const t of j.items || []) {
+      const tip = String(t.type || '').toUpperCase(), suma = +t.amount, data = String(t.dateTime || '').slice(0, 10);
+      const id = 't' + (t.reference || `${t.dateTime}|${t.amount}|${tip}`);
+      if (stiute.has(id)) { gata = true; break; }
+      if (!Number.isFinite(suma) || !/^\d{4}-\d\d-\d\d$/.test(data)) continue;
+      out.push({ id, data, tip, suma });
+    }
+    urm = gata ? null : j.nextPagePath || null;
+  }
+  return { tranzactii: out, urm: urm || null };
+}
+// Semnul banilor tăi: depunere +, retragere −, transfer cu semnul primit; comisioanele nu intră.
+export const fluxDinTranzactie = t => t.tip === 'DEPOSIT' ? Math.abs(t.suma) : t.tip === 'WITHDRAW' || t.tip === 'WITHDRAWAL' ? -Math.abs(t.suma) : t.tip === 'TRANSFER' ? t.suma : null;
 // eToro: profitul net vine în dolari; îl convertim cu cursul BNR din ziua închiderii.
 export async function etoroRealizat(env, deLa, bnr) {
   const out = [];

@@ -5,7 +5,7 @@
 import { VERSION, PROFIL, MISCARE_ZI, OCAZII, IMPOZIT, PAZA, TER, COMISION_FX, ACTIUNI_CATALOG, ETF_CATALOG } from './config.js';
 import { referintaZi, costInLei, valoareEtoro, verificariBunSimt, sentimentPiata, verdictCumparare, noteazaJurnal, evalueazaJurnal, rezumatJurnal, simboluriJurnalDeUrmarit, ziConfirmataJurnal, indicators, serie, construiesteSnapshot, schimbari, canon, ETICHETE, fmt, dataRo, ziBucuresti, de, oportunitateIntraday, derivaProfil, xirr, aceleasiDepuneri, evolutieConturi, luniDividende, scorIdee, themeOf, monedaOf, raportAnual, ocaziiPlan, ziRezumat, bazaMiscare, bugetVerificat, planLunar, planExact, sintezaMiscare, luniRitm, istoricRitmInvestitii } from './engine.js';
 import { t212Positions, t212Sumar, etoroPositions, etoroResolve, etoroCandles, fhFundamentale, fhRezultate, paralel,
-  bnrAzi, bnrAn, cursLa, cursCumparare, inflatieEurostat, t212Realizat, etoroRealizat, t212Executii, t212Dividende, etoroSigle, t212Instrumente, etoroDrepturi } from './sources.js';
+  bnrAzi, bnrAn, cursLa, cursCumparare, inflatieEurostat, t212Realizat, etoroRealizat, t212Executii, t212Dividende, t212Tranzactii, fluxDinTranzactie, etoroSigle, t212Instrumente, etoroDrepturi } from './sources.js';
 import { pazaRetea, activitateNoua, alarmeActivitate, scrieEtoro, scopuriScriere } from './paza.js';
 import { notificaOdata, trimite, configPush } from './notificari.js';
 import { vapidChei } from './webpush.js';
@@ -60,7 +60,7 @@ async function citestePozitii(env, erori, conex = {}, extra = {}) {
   for (const p of positions) { p.valueRON *= cursCont(p.contValuta); p.costRON *= cursCont(p.contValuta); }
   if (extra.t212Sumar && cursCont(extra.t212Sumar.moneda)>0) {
     const curs = cursCont(extra.t212Sumar.moneda);
-    for (const k of ['investit','cost','cash']) if (extra.t212Sumar[k]!=null) extra.t212Sumar[k] *= curs;
+    for (const k of ['investit','cost','cash','cashTotal']) if (extra.t212Sumar[k]!=null) extra.t212Sumar[k] *= curs;
   } else delete extra.t212Sumar;
   const ronUSD = fx.USD || +env.FX_USDRON || null;
   if (!env.ETORO_USER_KEY) conex.etoro = { stare: 'lipsa', mesaj: 'Adaugă ETORO_API_KEY și ETORO_USER_KEY. Fără ele lipsesc pozițiile de la eToro și graficele.' };
@@ -230,7 +230,7 @@ async function ruleazaZi(env, KV, paza) {
     snap.ora = { ...extra.ora, bnr: fx.sursa === 'BNR' ? fx.data : null, preturi: ultimaZi };
     // ---- Verificarea sumelor cu brokerii ----
     snap.verificare = verificaSume(positions, extra.t212Sumar, valoriEtoro);
-    if (extra.t212Sumar?.cash != null) snap.cashNeinvestit = { lei: extra.t212Sumar.cash, broker: 'Trading 212' };
+    if (extra.t212Sumar?.cash != null) snap.cashNeinvestit = { lei: extra.t212Sumar.cash, broker: 'Trading 212', ...(extra.t212Sumar.cashTotal != null ? { total: extra.t212Sumar.cashTotal } : {}), la: new Date().toISOString() };
     if (extra.t212Sumar?.moneda==='RON' && Number.isFinite(extra.t212Sumar.cash) && extra.t212Sumar.cash>=0 && snap.ora.t212) {
       snap.disponibilPlan = {lei:extra.t212Sumar.cash,broker:'Trading 212',la:snap.ora.t212};
     }
@@ -491,6 +491,7 @@ async function banii(env, KV, snap, positions, fx, azi, erori, market = {}) {
   const div = J(await KV.get('dividende'), { lista: [], cursor:null, complet:false });
   if (div.schema!==2) { div.schema=2; div.complet=false; div.cursor=null; }
   let istoricT212Ok = true, dividendeT212Ok = true, ritmT212Ok = true;
+  const tr = J(await KV.get('tranzactii'), { lista: [], cursor: null, complet: false });
   if (env.T212_KEY) {
     // execuțiile și dividendele sunt endpoint-uri diferite, cu limite separate: se citesc în paralel
     await Promise.all([(async () => { try {
@@ -522,8 +523,16 @@ async function banii(env, KV, snap, positions, fx, azi, erori, market = {}) {
       div.lista = [...new Map([...div.lista,...(vechi?.dividende||[]),...(noi?.dividende||[])].map(x=>[x.id,x])).values()];
       div.faraPermisiune = false;
     }
-    catch (e) { dividendeT212Ok = false; if (COD(e.message) === 403) div.faraPermisiune = true; else erori.push(`Dividende Trading 212: ${e.message}`); } })()]);
+    catch (e) { dividendeT212Ok = false; if (COD(e.message) === 403) div.faraPermisiune = true; else erori.push(`Dividende Trading 212: ${e.message}`); } })(),
+    // v0.51: depunerile, retragerile și transferurile, pentru bilanțul banilor (tot istoricul, citit o singură dată, apoi doar ce e nou)
+    (async () => { try {
+      const st = new Set(tr.lista.map(x => x.id));
+      if (tr.lista.length) { const n = await t212Tranzactii(env, st, null, 2); tr.lista.push(...n.tranzactii); if (n.urm) { tr.complet = false; tr.cursor = n.urm; } }
+      if (!tr.complet) { const v = await t212Tranzactii(env, new Set(), tr.cursor, 4); tr.lista.push(...v.tranzactii); tr.cursor = v.urm; tr.complet = !v.urm; }
+      tr.lista = [...new Map(tr.lista.map(x => [x.id, x])).values()]; tr.faraPermisiune = false;
+    } catch (e) { tr.eroare = true; if (COD(e.message) === 403) tr.faraPermisiune = true; else erori.push(`Depunerile Trading 212: ${e.message}`); } })()]);
     await KV.put('executii', JSON.stringify(ex)); await KV.put('dividende', JSON.stringify(div));
+    { const { eroare, ...rest } = tr; await KV.put('tranzactii', JSON.stringify(rest)); }
   }
   // randamentul real (XIRR): fiecare sumă cu data ei; azi, valoarea pozițiilor ca „ieșire”
   const flux = [];
@@ -641,6 +650,11 @@ async function banii(env, KV, snap, positions, fx, azi, erori, market = {}) {
     motiv: completT ? '' : 'Istoricul execuțiilor sau dividendelor Trading 212 este incomplet ori nereconciliat.',
     vwce: vw && completT ? { anual: vw.anual, valoare: vw.valoare } : null};
   snap.randament = {...t212, metodologie:2, executii:ex.lista.length, inCurs:!ex.complet, conturi:{'Trading 212':t212}};
+  // v0.51: bilanțul banilor: banii tăi intrați în contul Trading 212 (lei), cu data lor; aplicația îi pune lângă valoarea de azi
+  if (env.T212_KEY) {
+    const lista = tr.lista.map(t => ({ data: t.data, lei: fluxDinTranzactie(t), tip: t.tip })).filter(x => Number.isFinite(x.lei) && x.lei !== 0).sort((a, b) => a.data.localeCompare(b.data));
+    snap.depuneri = { t212: { lista: contT212Ron ? lista : [], complet: !!tr.complet && !tr.eroare && !tr.faraPermisiune && !!contT212Ron, faraPermisiune: !!tr.faraPermisiune, moneda: contT212Ron ? 'RON' : null } };
+  }
   if (env.ETORO_USER_KEY) {
     const motiv = 'Istoricul eToro disponibil nu acoperă toate cumpărările, vânzările și dividendele.';
     snap.randament.conturi.eToro = {anual:null, complet:false, motiv};

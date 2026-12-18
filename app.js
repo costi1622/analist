@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.74.0';
+const APP_VER = '0.74.1';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -338,6 +338,8 @@ document.addEventListener('visibilitychange',()=>{
 });
 // Și cu aplicația deschisă: fără nicio atingere 10 minute, se blochează singură.
 let ULTIMA_ATINGERE = Date.now();
+// v0.74.1: cât derulezi, animațiile de decor (cerul de pe Acasă, sferele) stau pe loc: placa video are tot timpul pentru derulare
+{ let tDer = 0; addEventListener('scroll', () => { const h = document.documentElement; if (!h.classList.contains('deruleaza')) h.classList.add('deruleaza'); clearTimeout(tDer); tDer = setTimeout(() => h.classList.remove('deruleaza'), 220); }, { passive: true }); }
 ['pointerdown','keydown','scroll','touchstart'].forEach(e=>addEventListener(e,()=>{ ULTIMA_ATINGERE=Date.now(); },{passive:true,capture:true}));
 setInterval(()=>{ if (V && !RULEAZA && Date.now()-ULTIMA_ATINGERE > (SESIUNE() ? 300000 : 600000)) { blocheaza(); toast(`Blocat după ${SESIUNE() ? 5 : 10} minute fără activitate.`); } }, 30000);
 addEventListener('pagehide',()=>document.body.classList.add('ascuns'));
@@ -2776,28 +2778,80 @@ function topMiscatori(C, VC, n=4){
 function miscatori(C, VC){
   const top = topMiscatori(C, VC, 4); if (top.length < 2) return '';
   const mx = Math.max(...top.map(x=>Math.abs(x.lei)));
-  return `<div class="misc"><div class="misc-h"><h2>Cine a mișcat ziua</h2>${!incepator()?`<button class="link" data-c="${A('setViz','harta')}">Harta ›</button>`:''}</div>
+  return `<div class="misc"><div class="misc-h"><h2>Cine a mișcat ziua</h2>${!incepator()?`<button class="link" data-c="${A('hartaAcasa')}">Harta ›</button>`:''}</div>
     <div class="misc-r">${top.map((x,i)=>{ const sus = x.lei > 0, k = Math.abs(x.lei)/mx;
-      return `<button class="misc-c ${sus?'sus':'jos'}" style="--i:${i};--o:${Math.round(16+18*k)}px" data-c="${A('detaliu',x.p.symbol)}">
-        <i class="misc-o" aria-hidden="true"></i><b>${esc(x.p.symbol.replace(/\..*$/,''))}</b>
+      return `<button class="misc-c ${sus?'sus':'jos'}" style="--i:${i};--o:${Math.round(28+14*k)}px;--g:${Math.round(8+16*k)}px" data-c="${A('detaliu',x.p.symbol)}">
+        ${avatar(x.p,'misc-av')}<b>${esc(x.p.symbol.replace(/\..*$/,''))}</b>
         <span class="num">${sgL(x.lei,0)} lei</span><small class="num">${x.pct!=null?sg(x.pct,1)+'%':''}</small></button>`; }).join('')}</div></div>`;
 }
 // v0.74: raportul ca poveste. Ecrane pe tot ecranul, cu bara de timp sus: atingi dreapta = înainte, stânga = înapoi.
 // Ecranele vin din date pe care aplicația le are deja: ziua ta, cine a mișcat-o, punctele „Pe scurt” din raport, prioritatea zilei.
 let POV = null;
+// textul unei linii din raport, cu bold și linkuri (după escapare)
+const mdi = t => esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/[^)\s"]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+function sectiuniRaport(txt){
+  const o = {}; let cur = null;
+  for (const l of String(txt||'').split('\n')) { const h = l.match(/^##\s+(.*)/); if (h) { cur = o[h[1].trim()] = { b: [], t: [] }; continue; }
+    if (!cur || !l.trim() || /^#\s/.test(l)) continue; const m = l.match(/^\s*[-*]\s+(.*)/); (m ? cur.b : cur.t).push(m ? m[1] : l.trim()); }
+  return o;
+}
+const procNr = t => { const m = String(t).match(/(\d+(?:[.,]\d+)?)\s*%/); return m ? parseFloat(m[1].replace(',','.')) : null; };
+const capBold = t => { const m = String(t).match(/^\*\*(.+?)\*\*\s*(.*)$/); return m ? [m[1].replace(/[.:]\s*$/,''), m[2]] : ['', t]; };
+const pozDupa = sym => (SNAP?.pozitii||[]).find(p => p.symbol === sym || p.symbol.replace(/\..*$/,'') === sym);
+const avMic = sym => { const p = pozDupa(sym); return p ? avatar(p,'pov-av') : `<span class="av sic2 pov-av" style="--c:var(--acc)">${esc(String(sym).slice(0,4))}</span>`; };
+const deS = (n, unu, mai) => n === 1 ? unu : `${n} ${n>=20?'de ':''}${mai}`;
 function ecranePoveste(){
-  const C = 'toate', VC = vedereCont(C), zi = ziua(C), e = [];
+  const C = 'toate', VC = vedereCont(C), zi = ziua(C), e = [], S2 = sectiuniRaport(RAP);
   const zr = RAP ? etichetaDataRaport(RAP) : '';
+  // 1) ziua ta: propoziția, mișcarea, patru cifre și graficul ultimei luni
+  const {lei:pnl, pct:pc} = castigPePozitii(VC), rand = randamentAfisat(C), nSemR = (S2['Semnale']?.b||[]).filter(l=>/^\*\*/.test(l)).length, nSem = S2['Semnale'] ? nSemR : (SNAP?.pozitii||[]).filter(p=>['uita','reducere'].includes(sem(p))).length;
+  const ist = (IST||[]).filter(x=>Number.isFinite(x.totalRON)).slice(-30); let sp = '';
+  if (ist.length > 3) { const v = ist.map(x=>x.totalRON), lo = Math.min(...v), hi = Math.max(...v), X = i => i/(v.length-1)*300, Y = x => 54 - 48*((x-lo)/((hi-lo)||1));
+    const d = v.map((x,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(x).toFixed(1)).join(' ');
+    sp = `<svg class="pov-sp" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"><path class="a" d="${d} L300 60 L0 60Z"/><path class="l" pathLength="1" d="${d}"/></svg><div class="pov-sp-l"><span>acum ${ist.length} zile</span><span>azi</span></div>`; }
+  const t4 = [['Valoarea', S.privat?'•••':nf(VC.total,0)+' lei', ''],
+    ['Câștig pe poziții', pc!=null?sg(pc,1)+'%':'–', pnl!=null&&!S.privat?sg(pnl,0)+' lei':'', pc>=0?'pos':'neg'],
+    [titluRandament(rand).replace(/ · estimat$/,''), Number.isFinite(rand.v)?sg(rand.v,1)+'%':'–', '', rand.v>=0?'pos':'neg'],
+    ['Poziții', String(VC.poz.length), nSem ? `${deS(nSem,'una cere','cer')} atenție` : 'toate pe plan', nSem?'warn':'']];
   e.push({ cls:'p-zi', eti: zr ? 'Raportul de dimineață · ' + zr : 'Ziua ta', titlu: naratiune(C, VC, zi),
-    cifra: Number.isFinite(zi?.pct) ? `<span class="${zi.pct>=0?'pos':'neg'}">${sg(zi.pct,1)}%</span>` : '', sub: `Portofoliul: ${S.privat?'•••':nf(VC.total,0)} lei` });
-  const top = topMiscatori(C, VC, 3);
-  if (top.length) e.push({ cls:'p-misc', eti:'Cine a mișcat ziua', titlu: top[0].lei>0 ? `${esc(top[0].p.symbol.replace(/\..*$/,''))} a dus ziua.` : `${esc(top[0].p.symbol.replace(/\..*$/,''))} a tras în jos.`,
-    lista: top.map(x=>`<li class="${x.lei>0?'sus':'jos'}"><i></i><b>${esc(x.p.symbol.replace(/\..*$/,''))}</b><span class="num">${sgL(x.lei,0)} lei</span><small class="num">${x.pct!=null?sg(x.pct,1)+'%':''}</small></li>`).join('') });
-  const linii = (RAP||'').split('\n'), i = linii.findIndex(l=>/^##\s+Pe scurt/i.test(l)), puncte = [];
-  for (let k=i+1; i>=0 && k<linii.length && !/^#/.test(linii[k]); k++) { const m=linii[k].match(/^\s*[-*]\s+(.*)/); if(m) puncte.push(m[1]); }
-  puncte.slice(0,3).forEach((p,k)=>e.push({ cls:'p-punct', eti:`Pe scurt · ${k+1} din ${Math.min(3,puncte.length)}`, titlu: md(p).replace(/^<p>|<\/p>$/g,'') }));
+    cifra: Number.isFinite(zi?.pct) ? `<span class="${zi.pct>=0?'pos':'neg'}">${sg(zi.pct,2)}%</span>` : '',
+    corp: `<div class="pov-t4">${t4.map(([a,b,c,k])=>`<div><small>${esc(a)}</small><b class="num ${k||''}">${esc(b)}</b>${c?`<span class="num">${esc(c)}</span>`:''}</div>`).join('')}</div>${sp}` });
+  // 2) cine a mișcat ziua: cinci rânduri cu sigla, lei și procent
+  const top = topMiscatori(C, VC, 5);
+  if (top.length) { const sus = top.filter(x=>x.lei>0).reduce((a,x)=>a+x.lei,0), jos = top.filter(x=>x.lei<0).reduce((a,x)=>a+x.lei,0);
+    e.push({ cls:'p-misc', eti:'Cine a mișcat ziua', titlu: `${esc(top[0].p.symbol.replace(/\..*$/,''))} ${top[0].lei>0?'a dus ziua':'a tras în jos'}, cu ${S.privat?'•••':sgL(top[0].lei,0)+' lei'}.`,
+      corp: `<ul class="pov-rand">${top.map(x=>`<li class="${x.lei>0?'sus':'jos'}">${avatar(x.p,'pov-av')}<span class="nm"><b>${esc(x.p.symbol.replace(/\..*$/,''))}</b><small>${esc(x.p.name||'')}</small></span><span class="vl num"><b>${sgL(x.lei,0)} lei</b><small>${x.pct!=null?sg(x.pct,1)+'%':''}</small></span></li>`).join('')}</ul>
+        <p class="pov-not">Primele ${top.length}: <span class="pos">${S.privat?'•••':sg(sus,0)+' lei'}</span> în sus, <span class="neg">${S.privat?'•••':sg(jos,0)+' lei'}</span> în jos.</p>` }); }
+  // 3) semnalele: fiecare poziție cu eticheta, ponderea față de țintă și motivele
+  const sm = (S2['Semnale']?.b||[]).map(capBold).filter(([h])=>h);
+  if (sm.length) e.push({ cls:'p-sem', eti:'Semnale', titlu: `${deS(sm.length,'O poziție cere','poziții cer')} atenție.`,
+    corp: `<ul class="pov-rand">${sm.slice(0,4).map(([h,r])=>{ const [sym,...et] = h.split(':'); const [prim,...mot] = r.split(' · ');
+      return `<li class="sem">${avMic(sym.trim())}<span class="nm"><b>${esc(sym.trim())} <em>${esc(et.join(':').trim())}</em></b><small>${mdi(prim)}${mot.length?' · '+mdi(mot[0]):''}</small></span></li>`; }).join('')}</ul>${sm.length>4?`<p class="pov-not">și încă ${sm.length-4} în raport</p>`:''}` });
+  // 4) știrile legate de pozițiile tale
+  const st = (S2['Știri care contează']?.b||[]).map(capBold);
+  if (st.length) { const leg = st.filter(([h])=>h!=='Context de piață').length;
+    e.push({ cls:'p-st', eti:'Știri care contează', titlu: leg ? `${deS(leg,'O știre','știri')} despre pozițiile tale.` : 'Ce se întâmplă pe piață.',
+      corp: `<ul class="pov-stiri">${st.slice(0,4).map(([h,r])=>{ const m = r.match(/^(.*?)\s*\[([^\]]+)\]\((https:\/\/[^)\s"]+)\)\s*·?\s*(.*)$/);
+        return `<li><span class="eti">${esc(h)}</span>${m?`<a href="${esc(m[3])}" target="_blank" rel="noopener noreferrer">${esc(m[1])}</a><small>${esc(m[2])}${m[4]?' · '+esc(m[4]):''}</small>`:`<span>${mdi(r)}</span>`}</li>`; }).join('')}</ul>` }); }
+  // 5) riscul: sectoarele ca bare, cu plafonul marcat
+  const rs = (S2['Riscul portofoliului']?.b||[]).map(capBold).filter(([h,r])=>h && procNr(r)!=null);
+  if (rs.length) { const mx = Math.max(...rs.map(([,r])=>procNr(r)), 1), peste = rs.filter(([,r])=>/peste plafon|plafon pe poziție/.test(r));
+    e.push({ cls:'p-risc', eti:'Riscul portofoliului', titlu: `${esc(rs[0][0])} ține ${nf(procNr(rs[0][1]),1)}% din portofoliu.`,
+      corp: `<div class="pov-bare-h">${rs.slice(0,6).map(([h,r])=>{ const v = procNr(r), rau = /peste plafon|plafon pe poziție/.test(r);
+        return `<div class="${rau?'rau':''}"><span>${esc(h)}</span><i style="--w:${(v/mx*100).toFixed(1)}%"></i><b class="num">${nf(v,1)}%</b></div>`; }).join('')}</div>
+        ${peste.length?`<p class="pov-not"><span class="warn">${deS(peste.length,'Una e','sunt')} peste plafon.</span> Banii noi merg în altă parte până revin sub el.</p>`:''}` }); }
+  // 6) planul lunii: unde merg banii, cu suma în lei
+  const pl = (S2['Planul lunii']?.b||[]).map(capBold).filter(([h,r])=>h && procNr(r)!=null), buget = sumaPlan();
+  if (pl.length) e.push({ cls:'p-plan', eti:'Planul lunii', titlu: buget>0 ? `Luna asta investești ${S.privat?'•••':nf(buget,0)+' lei'}.` : 'Unde merg banii luna asta.',
+    corp: `<div class="pov-bare-h plan">${pl.slice(0,5).map(([h,r])=>{ const v = procNr(r); return `<div>${avMic(h)}<span>${esc(h)}</span><i style="--w:${v.toFixed(1)}%"></i><b class="num">${buget>0&&!S.privat?nf(buget*v/100,0)+' lei':nf(v,0)+'%'}</b></div>`; }).join('')}</div>` });
+  // 7) de urmărit: rezultatele din calendar
+  const du = (S2['De urmărit']?.b||[]).map(capBold).filter(([h])=>h);
+  if (du.length) e.push({ cls:'p-cal', eti:'De urmărit', titlu: `${deS(du.length,'Un raport financiar','rapoarte financiare')} în două săptămâni.`,
+    corp: `<ul class="pov-cal">${du.slice(0,5).map(([h,r])=>{ const d = (r.match(/\d{4}-\d{2}-\d{2}/)||[])[0];
+      return `<li><span class="zi"><b>${d?new Date(d+'T12:00:00').getDate():'?'}</b><small>${d?new Date(d+'T12:00:00').toLocaleDateString('ro-RO',{month:'short'}):''}</small></span>${avMic(h)}<span class="nm"><b>${esc(h)}</b><small>Rezultate trimestriale${d?' · '+esc(ziRo(d,false)):''}</small></span></li>`; }).join('')}</ul>` });
+  // 8) ce faci azi
   const c = ceFac();
-  e.push({ cls:'p-fa', eti:'Ce faci azi', titlu: esc(c.titlu), sub: c.text ? link(c.text) : '', act: c.acts[0] ? `<button class="btn pov-act" data-c="${esc(JSON.stringify(c.acts[0][1]))}">${esc(c.acts[0][0])}</button>` : '' });
+  e.push({ cls:'p-fa', eti:'Ce faci azi', titlu: esc(c.titlu), corp: c.text ? `<p>${link(c.text)}</p>` : '', act: c.acts[0] ? `<button class="btn pov-act" data-c="${esc(JSON.stringify(c.acts[0][1]))}">${esc(c.acts[0][0])}</button>` : '' });
   return e;
 }
 function poveste(){
@@ -2817,12 +2871,22 @@ function povArata(){
   const P = POV; if (!P) return; const x = P.E[P.i];
   P.el.querySelectorAll('.pov-bare span').forEach((b,k)=>{ b.className = k<P.i ? 'gata' : k===P.i ? 'acum' : ''; });
   P.el.querySelector('.pov-scena').innerHTML = `<div class="pov-ecran ${x.cls}"><div class="pov-eti">${esc(x.eti)}</div><h2>${x.titlu}</h2>
-    ${x.cifra?`<div class="pov-cifra num">${x.cifra}</div>`:''}${x.lista?`<ul class="pov-lista">${x.lista}</ul>`:''}${x.sub?`<p>${x.sub}</p>`:''}${x.act||''}</div>`;
+    ${x.cifra?`<div class="pov-cifra num">${x.cifra}</div>`:''}${x.corp||''}${x.act||''}</div>`;
+  // ecranele cu mai mult text stau mai mult: 6 s + ~1 s la fiecare 120 de caractere
+  const durata = Math.min(16000, 6000 + Math.round((P.el.querySelector('.pov-ecran').textContent.length)/120)*1000);
+  P.el.style.setProperty('--dur', durata+'ms');
   clearTimeout(P.t); const lin = matchMedia('(prefers-reduced-motion: reduce)').matches || S.fx==='redus';
-  if (!lin && P.i < P.E.length-1) P.t = setTimeout(()=>povMergi(1), 7000);
+  if (!lin && P.i < P.E.length-1) P.t = setTimeout(()=>povMergi(1), durata);
 }
 function povMergi(d){ const P = POV; if (!P) return; const n = P.i + d; if (n >= P.E.length) return povInchide(); P.i = Math.max(0, n); povArata(); }
 function povInchide(){ const P = POV; if (!P) return; clearTimeout(P.t); POV = null; P.el.classList.add('pleaca'); document.body.classList.remove('pov-deschis'); setTimeout(()=>P.el.remove(), 320); }
+// „Harta ›”: comută pozițiile pe hartă și duce ecranul la ea (harta e mai jos pe pagină; fără derulare părea că butonul nu face nimic)
+function hartaAcasa(){ if (S.vizAzi !== 'harta') { S.vizAzi = 'harta'; save(); render(); } vib();
+  // secțiunile de mai jos se desenează abia când ajung pe ecran (content-visibility), deci înălțimile se schimbă din mers:
+  // după derularea lină măsor din nou și corectez, ca harta să ajungă sigur sub antet
+  const tinta = () => { const t = document.querySelector('.tmap2'); return t ? Math.max(0, t.getBoundingClientRect().top + scrollY - (document.querySelector('header')?.offsetHeight||0) - 70) : null; };
+  requestAnimationFrame(()=>{ const y = tinta(); if (y == null) return; scrollTo({ top: y, behavior: miscareRedusa() ? 'auto' : 'smooth' });
+    setTimeout(()=>{ const y2 = tinta(); if (y2 != null && Math.abs(y2 - scrollY) > 24) scrollTo({ top: y2, behavior: 'auto' }); }, 650); }); }
 function vAzi(){
   const C = CONTURI.some(([k])=>k===S.cont) ? S.cont : 'toate', VC = vedereCont(C);
   const {lei:pnl,pct:pc,estimat:costEstimat} = castigPePozitii(VC);
@@ -5465,19 +5529,25 @@ function viteza(){ const p=[]; return {
   reset(){ p.length=0; } }; }
 const reducere = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 ['sheet','sheet2'].forEach(id=>{
-  const sh=$(id), vl=$(id==='sheet'?'veil':'veil2'), vz=viteza(); let y0=null, dy=0, trag=false, baza=0;
+  const sh=$(id), vl=$(id==='sheet'?'veil':'veil2'), vz=viteza(); let y0=null, x0=0, dy=0, trag=false, baza=0;
   const jum = () => sh.classList.contains('jum'), off = () => jum() ? (parseFloat(sh.style.getPropertyValue('--jum'))||0) : 0;
   // pe jumătate: derularea (rotița, tastatura, un link din interior) o deschide întreagă, nu mișcă textul ascuns sub ecran
   sh.addEventListener('scroll',()=>{ if (jum() && sh.scrollTop>0) foaiePlina(sh); },{passive:true});
   sh.addEventListener('wheel',e=>{ if (jum() && e.deltaY>0) foaiePlina(sh); },{passive:true});
   sh.addEventListener('focusin',e=>{ if (jum() && e.target.matches('input,textarea,select')) foaiePlina(sh); });
+  let doarSus = false;
   sh.addEventListener('touchstart',e=>{
+    doarSus = false;
+    // v0.74: pe jumătate, un deget pus pe un rând care glisează lateral (pastilele raportului, graficele) tot trebuie să poată
+    // deschide foaia întreagă trăgând în sus; altfel foaia rămâne blocată (overflow ascuns, nimic nu derulează)
+    if (jum() && e.touches.length===1 && !zoomat() && e.target.closest('[data-noswipe]') && !e.target.closest('input,textarea,select')) { y0=e.touches[0].clientY; x0=e.touches[0].clientX; doarSus=true; return; }
     if (e.touches.length>1 || zoomat() || e.target.closest('[data-noswipe],input,textarea,select')) { y0=null; return; }
     if (sh.scrollTop>0 && !e.target.closest('.grab,.dh')) { y0=null; return; }
     y0=e.touches[0].clientY; dy=0; trag=false; baza=off(); vz.reset(); vz.add(0);
   },{passive:true});
   sh.addEventListener('touchmove',e=>{
     if (y0==null) return; const d=e.touches[0].clientY-y0;
+    if (doarSus) { const dx=Math.abs(e.touches[0].clientX-x0); if (dx>Math.abs(d)+4) { y0=null; return; } if (d<-20) { y0=null; doarSus=false; foaiePlina(sh); vib(); } return; }
     if (!trag) { if (Math.abs(d)<6 || (d<0 && !baza)) { if (d<-6) y0=null; return; } trag=true; sh.style.transition='none'; vl.style.transition='none'; }
     // în sus: liber până la înălțimea întreagă, apoi cu rezistență elastică; în jos: urmează degetul
     const t = baza + d; dy = d; const y = t<0 ? t*0.2 : t; vz.add(d);
@@ -5881,7 +5951,7 @@ const CMD = Object.freeze(Object.assign(Object.create(null), {
   deschideLectiePotrivita, arataRecap, raspundeRecap, simulator, verificaInainte, verifRasp, verifGata,
   tokenFoaie, setTokenExp, setCronExp, calculatoareFoaie, calcAcces, rapSari, rapComuta, glosCauta, glosFiltru, profDeschide, exercitii, exAlege, exUrm, simCriza, creeazaCalculator, descarcaCalculator, calculatorDetalii, stergeCalculatorIntreaba, stergeCalculator, conectCalcFoaie, calcMod, alegeFisCalc, deschideCalculator, raportLuna, raportAnFoaie, tiparesteRaport, setIncepator, tur, reiaTur, verificaPornire, exportFoaie, exporta, optimizareFoaie, gxSelecteaza,
   activeazaPush, activeazaNativ, testPush, opresteNotificari, comutaTipPush, comutaDiscret, salveazaPreferintePush, amanaPush, notificariFoaie,
-  poveste, setFiltruNout, deschideDinNout, ghidFundal, conexiuniFoaie, parolaFoaie, aspectFoaie, ajutorFoaie, automatFoaie
+  poveste, hartaAcasa, setFiltruNout, deschideDinNout, ghidFundal, conexiuniFoaie, parolaFoaie, aspectFoaie, ajutorFoaie, automatFoaie
 }));
 function ruleazaCmd(spec, el, ev){
   let a; try { a = JSON.parse(spec); } catch(e) { return; }

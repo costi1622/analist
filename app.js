@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.78.0';
+const APP_VER = '0.79.0';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -372,7 +372,7 @@ const GLOS = {
   orbita:['Galaxia ta','Portofoliul tău ca un sistem solar, în mijlocul unei galaxii. Soarele e ETF-ul de bază: crește odată cu ponderea ETF-urilor și ajunge la cercul punctat când atingi ținta (cercul devine verde). Orbitele sunt sectoarele; o orbită roșie înseamnă că sectorul a trecut de plafonul tău. Planetele sunt acțiunile, fiecare cu numele ei: suprafața planetei e proporțională cu banii din ea, deci când investești într-o acțiune, planeta ei crește. Un inel înseamnă că acțiunea trece de plafonul pe acțiune. Fiecare sector are o familie de planete (giganți gazoși, planete ca Saturn, Neptun, Pământul sau Marte), iar în sector fiecare acțiune arată altfel. Lunile sunt dividendele: câte una pentru fiecare plată pe an (luna aurie: plată luna asta sau luna viitoare). O acțiune cumpărată de curând, care încă nu ți-a plătit, primește lunile estimate după bursă (SUA: 4 pe an, Europa: 1). Companiile care nu plătesc dividende (de exemplu AMD sau Take-Two) n-au luni. RSI-ul îl vezi când atingi planeta, în rândul de sub galaxie; pe planetă apare o aură doar la extreme: portocalie peste 70 (a urcat repede), albastră sub 30 (a scăzut repede). Aura roșie care pulsează înseamnă că prețul e sub nivelul de alertă. O stea căzătoare marchează o creștere de poziție detectată în cont. Glisează lateral ca s-o rotești. Cu mouse-ul poți schimba și înclinarea. Atinge o planetă sau simbolul ei pentru detalii, apoi încă o dată pentru fișă. „Concentrare” evidențiază pozițiile și sectoarele peste plafoane. Galaxia din spate este ilustrația hărții.','O acțiune cu 25% din portofoliu e o planetă mare, cu inel; una cu 2% e o planetă mică. Dacă pui încă o dată banii din ea, suprafața i se dublează.','pondere tema rsi dividende'],
   proiectie:['Unde poți ajunge','Compari randamente anuale ipotetice de 3%, 6% și 9%, în lei nominali. 6% este mijlocul intervalului ales. Evoluția recentă a portofoliului nu schimbă automat ipoteza pe termen lung. Linia punctată arată capitalul de pornire și contribuțiile, la 0%.'],
   agitatie:['Cât de mult se mișcă portofoliul','Agitația (volatilitatea) arată cât urcă și coboară valoarea într-un an obișnuit, calculată din prețurile ultimelor până la 12 luni, cu ponderile de azi. VWCE e reperul. Cea mai mare scădere e de la un vârf la minimul de după. O lună proastă apare cam o dată la 20 de luni. Testele de stres arată cât ai pierde în scenarii plauzibile. Scăderile de felul ăsta sunt normale pe termen lung. Întrebarea e dacă le-ai privi liniștit, fără să vinzi.'],
-  castigAcum:['Câștig pe poziții','Cât au câștigat sau pierdut, în lei, pozițiile pe care le ai acum: valoarea de azi minus cât ai plătit pe ele. La eToro, ce ai plătit în dolari e socotit cu cursul BNR din ziua fiecărei cumpărări, deci intră și câștigul sau pierderea din curs. Nu intră dividendele încasate și câștigurile din ce ai vândut: pe acelea le vezi în Analiză → Randamentul tău, care le socotește pe toate.'],
+  castigAcum:['Câștig pe pozițiile deschise','Cât au câștigat sau pierdut, în lei, pozițiile pe care le ai acum: valoarea de azi minus cât ai plătit pe ele. La eToro, ce ai plătit în dolari e socotit cu cursul BNR din ziua fiecărei cumpărări. Nu e câștigul tău total: nu intră ce ai pierdut sau câștigat pe pozițiile închise, comisioanele (la eToro, 1 $ la fiecare deschidere și închidere), dividendele și cursul real la care ți-ai schimbat lei în dolari. Câștigul tău total e în Analiză → Bilanțul banilor: ce ai depus față de cât valorează azi conturile.'],
   castigPoz:['De unde vine câștigul','Câștigul sau pierderea în lei a fiecărei poziții, de când o ai. Așa vezi care alegeri au contat cu adevărat, nu doar procentual: 50% pe o poziție mică poate valora mai puțin decât 10% pe una mare.'],
   alocare:['Alocare: acum și ținta','În Plan, inelul exterior e ținta și cel interior e împărțirea de acum, pe ETF și sectoare; se schimbă pe loc când muți glisoarele. În Analiză, bara de sus arată cum e împărțit portofoliul azi, pe ETF și sectoare. Bara de jos arată împărțirea țintă, după orizontul tău. Plafoanele pe sector și pe acțiune se schimbă din Plan → Profilul tău. Ajungi la țintă din depuneri, fără să vinzi.'],
   corelatie:['Ce se mișcă împreună','Corelația arată cât de des două acțiuni urcă și coboară în aceleași săptămâni: 1 înseamnă identic, 0 independent, sub 0 invers. „Diversificarea reală” arată câte poziții cu adevărat diferite ai: zece acțiuni care se mișcă la fel valorează cât o singură poziție. Se calculează din randamentele pe câte 5 zile de bursă din ultimul an: pe zile, acțiunile europene (închise la 18:30) și cele americane (închise la 23:00, ora României) ar părea mai puțin legate decât sunt. Diversificarea reală înseamnă poziții care nu cad toate odată.'],
@@ -1115,7 +1115,7 @@ function verificareFoaie(){
   const rand = (col, titlu, sub, ok) => { const [sm, c] = st(ok); return `<div class="it" style="--k:var(${col})"><span class="tx"><b>${titlu}</b><small>${sub}</small></span><b style="color:var(${c});font-size:var(--t3)">${sm}</b></div>`; };
   let h = `${capFoaie('scut','Verificarea cifrelor','pe altă cale decât analiza, din ce raportează brokerii')}`;
   h += `<div class="lbl" style="margin:0 0 8px">Randamentul</div>`;
-  if (rd?.peBani) h += `<div class="card" style="margin-bottom:8px"><div class="lbl">Câștig pe banii puși, din costurile brokerilor</div><div class="hero fd ${cls(rd.peBani.pct)}" style="font-size:var(--t5)">${sg(rd.peBani.pct,1)}<small>%</small></div><div class="sub">${sgL(rd.peBani.lei,0)} lei față de ${lei(rd.peBani.cost,0)} plătiți pe pozițiile deschise${rd.peBani.complet?'':', fără pozițiile care nu au cost raportat'}. Nu e anualizat și nu ține cont de când ai pus banii; nu include vânzările și dividendele.</div></div>`;
+  if (rd?.peBani) h += `<div class="card" style="margin-bottom:8px"><div class="lbl">Câștig pe pozițiile deschise, din costurile brokerilor</div><div class="hero fd ${cls(rd.peBani.pct)}" style="font-size:var(--t5)">${sg(rd.peBani.pct,1)}<small>%</small></div><div class="sub">${sgL(rd.peBani.lei,0)} lei față de ${lei(rd.peBani.cost,0)} plătiți pe pozițiile deschise${rd.peBani.complet?'':', fără pozițiile care nu au cost raportat'}. Nu e câștigul tău total: lipsesc pozițiile închise, comisioanele și cursul real al dolarilor. Câștigul total e la Bilanțul banilor.</div></div>`;
   h += `<div class="card grp">${(rd?.randuri || []).map(r => r.tip === 'valoare'
       ? rand('--acc', `${esc(r.cont)}: valoarea de azi`, `din serie ${lei(r.serie,0)} · la broker ${lei(r.broker,0)}${r.ok?'':`. Diferă cu ${sgL(r.dif,0)} lei: ${r.lipsa?.length ? `lipsesc din estimare ${r.lipsa.map(x=>`${esc(x.symbol)} (${lei(x.lei,0)})`).join(', ')}` : 'unele poziții lipsesc din estimare'}. Se repară cu analiza 0.50.`}`, r.ok)
       : r.ok == null ? rand('--mut', `${esc(r.cont)}: câștigul pe tot istoricul`, `Nu se poate compara: ${esc(r.motiv)}.`, null)
@@ -1131,6 +1131,139 @@ function verificareFoaie(){
     <button class="btn ghost sm" style="margin-top:12px" data-c="${A('closeSheet')}">Închide</button>`;
   foaie(h);
 }
+// ===== v0.79: Bilanțul banilor =====
+// Câștigul tău real: banii depuși (cu data lor) față de cât valorează azi conturile, cu tot cu numerarul. Aici intră tot ce
+// „Câștigul pe pozițiile deschise” nu vede: pozițiile închise, comisioanele, dividendele și cursul real la care ai cumpărat dolari.
+// Trading 212: depunerile vin din analiză (API). eToro: din extrasul de cont (.xlsx) încărcat aici; se citește pe telefon și
+// rămâne în seif, criptat. Nu pleacă nicăieri.
+// Randamentul pe an e XIRR: rata la care depunerile tale, fiecare cu data ei, ar ajunge la valoarea de azi.
+function xirrLei(fl, azi){
+  const f = fl.filter(x => Number.isFinite(x.suma) && x.suma && /^\d{4}-\d\d-\d\d$/.test(x.data)).sort((a,b)=>a.data.localeCompare(b.data));
+  if (f.length < 2 || !f.some(x=>x.suma<0) || !f.some(x=>x.suma>0)) return null;
+  const t0 = Date.parse(f[0].data), ani = x => (Date.parse(x.data) - t0) / (365.25*864e5);
+  if (ani(f.at(-1)) < .08) return null;
+  const npv = r => f.reduce((a,x)=>a + x.suma/Math.pow(1+r, ani(x)), 0);
+  let lo = -.95, hi = 10; if (npv(lo)*npv(hi) > 0) return null;
+  for (let i=0;i<200;i++){ const m=(lo+hi)/2; (npv(lo)*npv(m) <= 0) ? hi=m : lo=m; }
+  return (lo+hi)/2*100;
+}
+function bilantBani(){
+  if (!SNAP?.pozitii || SNAP.demo) return null;
+  const azi = ziBucuresti(), conturi = [];
+  const d = SNAP.depuneri?.t212;
+  if (d?.lista?.length) {
+    const cash = SNAP.cashNeinvestit?.total ?? SNAP.cashNeinvestit?.lei ?? 0;
+    conturi.push({ cont:'Trading 212', flux:d.lista, pozitii:vedereCont('Trading 212').total, cash, complet:!!d.complet, sursa:'din Trading 212, automat' });
+  }
+  const e = (typeof V !== 'undefined' ? V : null)?.bilant?.etoro;
+  if (e?.depuneri?.length && SNAP.fx?.USD > 0) {
+    conturi.push({ cont:'eToro', flux:e.depuneri, pozitii:vedereCont('eToro').total, cash:(e.cashUSD||0)*SNAP.fx.USD, complet:true, pana:e.pana, importat:e.importat,
+      vechi: zileIntre(e.pana, azi, ziLucratoare) > 25, sursa:`din extrasul eToro până la ${ziRo(e.pana)}`, rezumat:e.rezumat });
+  }
+  if (!conturi.length) return { conturi, lipsa: lipsaBilant(d, e), areExtras: !!e };
+  for (const c of conturi) {
+    c.pus = c.flux.reduce((a,x)=>a+x.lei,0); c.valoare = c.pozitii + c.cash; c.castig = c.valoare - c.pus; c.pct = c.pus > 0 ? c.castig/c.pus*100 : null;
+    c.anual = xirrLei([...c.flux.map(x=>({data:x.data, suma:-x.lei})), {data:azi, suma:c.valoare}], azi); c.dela = c.flux[0]?.data;
+  }
+  const brokeri = new Set(SNAP.pozitii.filter(p=>!p.virtual).flatMap(p=>(p.brokers||[]).map(b=>b.broker)));
+  const toate = [...brokeri].every(b => conturi.some(c => c.cont === b)) && conturi.every(c => c.complet);
+  let total = null;
+  if (conturi.length > 1 || toate) {
+    const fl = conturi.flatMap(c=>c.flux), pus = fl.reduce((a,x)=>a+x.lei,0), valoare = conturi.reduce((a,c)=>a+c.valoare,0);
+    total = { pus, valoare, castig: valoare-pus, pct: pus>0 ? (valoare/pus-1)*100 : null, anual: xirrLei([...fl.map(x=>({data:x.data, suma:-x.lei})), {data:azi, suma:valoare}], azi), dela: fl.map(x=>x.data).sort()[0] };
+  }
+  return { conturi, total, toate, lipsa: lipsaBilant(d, e), areExtras: !!e };
+}
+function lipsaBilant(d, e){
+  const l = [], brokeri = new Set((SNAP?.pozitii||[]).flatMap(p=>(p.brokers||[]).map(b=>b.broker)));
+  if (brokeri.has('Trading 212') && !d?.lista?.length) l.push(d?.faraPermisiune ? 'Trading 212: cheia nu are permisiunea „History”. Adaug-o la cheie, în Trading 212 → Setări → API.' : 'Trading 212: depunerile apar după următoarea analiză completă (cu analiza 0.51).');
+  else if (d && !d.complet) l.push('Trading 212: istoricul depunerilor încă se citește; cifra e parțială.');
+  if (brokeri.has('eToro') && !e) l.push('eToro: încarcă extrasul de cont (eToro → Portofoliu → Istoric → Extras de cont, perioada de la primul depozit, format Excel).');
+  return l;
+}
+function bilantHTML(){
+  const b = bilantBani(); if (!b) return '';
+  const pe = x => x.anual == null ? '' : ` · <b class="${cls(x.anual)}">${sg(x.anual,1)}%</b> pe an`;
+  let h = `<div class="sec"><h2>Bilanțul banilor</h2></div><div class="card bilant">`;
+  if (b.total) h += `<div class="lbl">Câștigul tău real, din ${esc(lunaRo(b.total.dela))}</div><div class="hero fd ${cls(b.total.castig)}" style="font-size:var(--t6)">${sgL(b.total.castig,0)}<small>lei</small></div>
+    <div class="sub">${lei(b.total.pus,0)} depuși · ${lei(b.total.valoare,0)} azi · ${sg(b.total.pct,1)}%${pe(b.total)}</div>`;
+  h += b.conturi.map(c => `<div class="row bil-cont" style="margin-top:12px"><div><b>${esc(c.cont)}</b><div class="sub">${lei(c.pus,0)} depuși · ${lei(c.valoare,0)} azi${c.cash>0.5?` (din care ${lei(c.cash,0)} numerar)`:''}</div><div class="sub" style="font-size:var(--t1)">${esc(c.sursa)}${c.complet?'':' · parțial'}${c.vechi?' · <span style="color:var(--warn)">extras vechi, încarcă unul nou</span>':''}</div></div>
+    <div style="text-align:right"><b class="${cls(c.castig)}">${sgL(c.castig,0)} lei</b><div class="sub">${sg(c.pct,1)}%${pe(c)}</div></div></div>`).join('');
+  const r = b.conturi.find(c=>c.rezumat)?.rezumat;
+  if (r) h += `<details style="margin-top:12px"><summary class="sub">Unde s-au dus banii la eToro (din extras, în dolari)</summary><div class="kv num" style="margin-top:8px">${[['Comisioane de deschidere și închidere', r.spread],['Pozițiile închise (profit sau pierdere)', r.inchise],['Taxe overnight (CFD, crypto)', r.overnight],['Comision de conversie la depunere', r.conversie],['Dividende', r.dividende],['Alte taxe', r.alte]].filter(([,v])=>Number.isFinite(v) && Math.abs(v)>=.005).map(([k,v])=>`<span>${k}</span><span class="${cls(v)}">${S.privat?'•••':sg(v,2)} $</span>`).join('')}</div></details>`;
+  if (b.lipsa.length) h += `<div class="sub" style="margin-top:12px">${b.lipsa.map(esc).join('<br>')}</div>`;
+  h += `<div class="sub" style="margin-top:8px">Câștigul real cuprinde tot: pozițiile închise, comisioanele, dividendele și cursul la care ai schimbat lei în dolari. „Pe an” ține cont de când ai depus fiecare sumă.</div>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn ghost sm" style="margin:0" data-c="${A('alegeExtrasEtoro')}">${b.areExtras?'Încarcă un extras eToro mai nou':'Încarcă extrasul eToro (.xlsx)'}</button>${b.areExtras?`<button class="btn ghost sm" style="margin:0" data-c="${A('stergeExtrasEtoro')}">Șterge extrasul</button>`:''}</div></div>`;
+  return h;
+}
+// ----- Extrasul eToro (.xlsx): un .xlsx e o arhivă ZIP cu fișiere XML. O citim aici, fără biblioteci (CSP: doar codul nostru). -----
+async function zipFisiere(buf, vrute){
+  const u8 = new Uint8Array(buf), dv = new DataView(buf), out = {};
+  let eocd = -1; for (let i = u8.length - 22; i >= Math.max(0, u8.length - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('nu e o arhivă .xlsx');
+  const n = dv.getUint16(eocd + 10, true); let p = dv.getUint32(eocd + 16, true);
+  for (let k = 0; k < n && p + 46 <= u8.length; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('arhivă deteriorată');
+    const metoda = dv.getUint16(p + 10, true), comp = dv.getUint32(p + 20, true), necomp = dv.getUint32(p + 24, true), ln = dv.getUint16(p + 28, true), le = dv.getUint16(p + 30, true), lc = dv.getUint16(p + 32, true), loc = dv.getUint32(p + 42, true);
+    const nume = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + ln)); p += 46 + ln + le + lc;
+    if (!vrute(nume)) continue;
+    if (necomp > 30e6) throw new Error('fișier prea mare în arhivă');
+    const start = loc + 30 + dv.getUint16(loc + 26, true) + dv.getUint16(loc + 28, true), date = u8.subarray(start, start + comp);
+    if (metoda === 0) out[nume] = new TextDecoder().decode(date);
+    else if (metoda === 8) { if (typeof DecompressionStream !== 'function') throw new Error('browserul nu poate dezarhiva');
+      out[nume] = await new Response(new Blob([date]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); }
+  }
+  return out;
+}
+async function citesteXlsx(buf){
+  const f = await zipFisiere(buf, n => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/.test(n));
+  const xml = t => new DOMParser().parseFromString(t || '<x/>', 'application/xml'), tag = (d, n) => [...d.getElementsByTagNameNS('*', n)];
+  const sst = tag(xml(f['xl/sharedStrings.xml']), 'si').map(si => tag(si, 't').map(t => t.textContent).join(''));
+  const rel = Object.fromEntries(tag(xml(f['xl/_rels/workbook.xml.rels']), 'Relationship').map(r => [r.getAttribute('Id'), r.getAttribute('Target')]));
+  const foi = {};
+  for (const sh of tag(xml(f['xl/workbook.xml']), 'sheet')) {
+    const id = sh.getAttribute('r:id') || [...sh.attributes].find(a => /(^|:)id$/.test(a.name))?.value, tinta = String(rel[id] || '').replace(/^\/?(xl\/)?/, '');
+    const t = f['xl/' + tinta]; if (!t) continue;
+    foi[sh.getAttribute('name')] = tag(xml(t), 'row').map(r => { const rand = [];
+      for (const c of tag(r, 'c')) { const ref = c.getAttribute('r') || '', col = [...ref.replace(/\d+/g, '')].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+        const tip = c.getAttribute('t'), v = tag(c, 'v')[0]?.textContent, val = tip === 's' ? sst[+v] : tip === 'inlineStr' ? tag(c, 't').map(x => x.textContent).join('') : tip === 'str' || tip === 'b' ? v : v != null && v !== '' && Number.isFinite(+v) ? +v : v;
+        rand[col >= 0 ? col : rand.length] = val ?? null; }
+      return rand; });
+  }
+  return foi;
+}
+// Din extras: depunerile în lei (suma în lei e scrisă la „Details”: „231.00 USDRON CreditCard”), retragerile, numerarul și costurile.
+function extrasEtoro(foi){
+  const act = foi['Account Activity'], sum = foi['Account Summary'];
+  if (!act?.length || !sum?.length) throw new Error('nu e un extras de cont eToro (lipsesc foile „Account Activity” și „Account Summary”)');
+  const cap = act[0].map(x => String(x ?? '').trim()), ix = n => cap.indexOf(n), iD = ix('Date'), iT = ix('Type'), iDet = ix('Details'), iA = ix('Amount'), iB = ix('Balance');
+  if ([iD, iT, iDet, iA].some(i => i < 0)) throw new Error('foaia „Account Activity” are alt format');
+  const zi = s => { const m = String(s ?? '').match(/^(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
+  const depuneri = [], fara = []; let cash = null, ultima = null;
+  for (const r of act.slice(1)) { const data = zi(r[iD]), tip = String(r[iT] ?? ''), usd = +r[iA]; if (!data) continue;
+    if (iB >= 0 && Number.isFinite(+r[iB]) && (!ultima || data >= ultima)) { cash = +r[iB]; ultima = data; }
+    if (tip === 'Deposit') { const m = String(r[iDet] ?? '').match(/^([\d.,]+)\s*USD?RON/i), lei = m ? +m[1].replace(/,/g, '') : null;
+      if (lei > 0) depuneri.push({ data, lei, usd: Number.isFinite(usd) ? usd : null }); else fara.push(data); }
+    else if (/withdraw/i.test(tip) && !/fee|cancel/i.test(tip) && Number.isFinite(usd) && usd) { const m = String(r[iDet] ?? '').match(/([\d.,]+)\s*USD?RON/i);
+      if (m) depuneri.push({ data, lei: -Math.abs(+m[1].replace(/,/g, '')), usd: -Math.abs(usd) }); else fara.push(data); } }
+  const S_ = Object.fromEntries(sum.filter(r => r?.[0] != null).map(r => [String(r[0]).trim(), r[1]])), n = k => Number.isFinite(+S_[k]) ? +S_[k] : null;
+  const pana = zi(S_['End Date']) || ultima;
+  if (!depuneri.length) throw new Error('extrasul nu are depuneri în lei' + (fara.length ? ` (${fara.length} fără suma în lei)` : ''));
+  const rezumat = { depusUSD: n('Deposits'), spread: n('Opening and Closing Spread'), inchise: n('Profit or Loss (Closed positions only)'), overnight: n('Overnight Fees'),
+    conversie: n('Deposit/Withdrawal FX Conversion Fee'), dividende: (n('Dividends') || 0) + (n('Dividend CFD') || 0), alte: (n('SDRT Charge') || 0) + (n('Admin Fees') || 0) + (n('Withdrawal Fees') || 0) + (n('Copy Fee') || 0),
+    valoareUSD: n('Ending Unrealized Equity') };
+  return { depuneri: depuneri.sort((a, b) => a.data.localeCompare(b.data)), cashUSD: Number.isFinite(cash) ? cash : 0, pana, rezumat, faraLei: fara.length };
+}
+function alegeExtrasEtoro(){ const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; inp.onchange = () => incarcaExtrasEtoro(inp.files?.[0]); inp.click(); }
+async function incarcaExtrasEtoro(f){
+  if (!f || !V) return; if (f.size > 8e6) { toast('Fișierul e prea mare pentru un extras eToro.'); return; }
+  try {
+    const x = extrasEtoro(await citesteXlsx(await f.arrayBuffer()));
+    V.bilant = { ...(V.bilant || {}), etoro: { ...x, importat: new Date().toISOString() } }; await salveazaSeif(); vib();
+    toast(`Extras eToro citit: ${x.depuneri.length} depuneri, până la ${ziRo(x.pana)}.${x.faraLei ? ` ${x.faraLei} fără suma în lei, sărite.` : ''}`); render();
+  } catch (e) { toast('Extrasul nu a putut fi citit: ' + (e?.message || e) + '.'); }
+}
+async function stergeExtrasEtoro(){ if (!V?.bilant?.etoro) return; delete V.bilant.etoro; await salveazaSeif(); toast('Extrasul eToro a fost șters de pe telefon.'); render(); }
 function titluRandament(r){
   const t = r.estimat ? (r.an?'Randament 12 luni · estimat':`Randament ${r.et} · estimat`) : Number.isFinite(r.v) && !r.an ? `Randament ${r.et}` : 'Randament anual';
   return r.partial && r.cont!=='toate' ? `${t} · ${r.cont}` : t;
@@ -2978,7 +3111,7 @@ function ecranePoveste(){
     const d = v.map((x,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(x).toFixed(1)).join(' ');
     sp = `<svg class="pov-sp" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"><path class="a" d="${d} L300 60 L0 60Z"/><path class="l" pathLength="1" d="${d}"/></svg><div class="pov-sp-l"><span>acum ${ist.length} zile</span><span>azi</span></div>`; }
   const t4 = [['Valoarea', S.privat?'•••':nf(VC.total,0)+' lei', ''],
-    ['Câștig pe poziții', pc!=null?sg(pc,1)+'%':'–', pnl!=null&&!S.privat?sg(pnl,0)+' lei':'', pc>=0?'pos':'neg'],
+    ['Câștig pe pozițiile deschise', pc!=null?sg(pc,1)+'%':'–', pnl!=null&&!S.privat?sg(pnl,0)+' lei':'', pc>=0?'pos':'neg'],
     [titluRandament(rand).replace(/ · estimat$/,''), Number.isFinite(rand.v)?sg(rand.v,1)+'%':'–', '', rand.v>=0?'pos':'neg'],
     ['Poziții', String(VC.poz.length), nSem ? `${deS(nSem,'una cere','cer')} atenție` : 'toate pe plan', nSem?'warn':'']];
   e.push({ cls:'p-zi', eti: zr ? 'Raportul de dimineață · ' + zr : 'Ziua ta', titlu: naratiune(C, VC, zi),
@@ -3091,9 +3224,11 @@ function vAzi(){
     </div></div>
     <div class="kpi3 num">
       ${zi.lei!=null&&Number.isFinite(zi.lei) ? '' : `<div class="home-kpi"><span>${zi.data===ziBucuresti()?'Azi · estimat':zi.data?'Sesiunea '+ziRo(zi.data,false)+' · estimat':'Mișcare zilnică'}</span>${mv(zi.pct,1,0.15)}<small>${zi.lei==null?'Date insuficiente':sgL(zi.lei)+' lei'}${zi.acoperite>0 && zi.acoperite<zi.total?` · ${zi.acoperite}/${zi.total} la brokeri`:''}</small></div>`}
-      <button type="button" class="home-kpi" data-c="${A('termen','castigAcum')}"><span>Câștig pe poziții${costEstimat?' · estimat':''}</span>${mv(pc,1,0.5)}<small>${pnl==null?'Cost indisponibil':sgL(pnl)+' lei'}</small></button>
-      <button type="button" class="home-kpi" data-c="${A('deschideSect','randament')}"><span>${esc(titluRandament(rand))}</span>
-      <b class="${cls(rand.v)}">${Number.isFinite(rand.v)?sg(rand.v,1)+'%':'–'}</b><small>${esc(rand.motiv)}</small></button>
+      <button type="button" class="home-kpi" data-c="${A('termen','castigAcum')}"><span>Câștig pe pozițiile deschise${costEstimat?' · estimat':''}</span>${mv(pc,1,0.5)}<small>${pnl==null?'Cost indisponibil':sgL(pnl)+' lei'}</small></button>
+      ${(()=>{ const bl = bilantBani(); if (C==='toate' && bl?.total && bl.toate) return `<button type="button" class="home-kpi" data-c="${A('deschideSect','randament')}"><span>Câștig real, din ${esc(lunaRo(bl.total.dela))}</span>
+      <b class="${cls(bl.total.castig)}">${bl.total.anual!=null?sg(bl.total.anual,1)+'% pe an':sg(bl.total.pct,1)+'%'}</b><small>${sgL(bl.total.castig,0)} lei față de ${S.privat?'•••':nf(bl.total.pus,0)} depuși</small></button>`;
+      return `<button type="button" class="home-kpi" data-c="${A('deschideSect','randament')}"><span>${esc(titluRandament(rand))}</span>
+      <b class="${cls(rand.v)}">${Number.isFinite(rand.v)?sg(rand.v,1)+'%':'–'}</b><small>${esc(rand.motiv)}</small></button>`; })()}
     </div>
     ${miscatori(C, VC)}
     ${ritmBanda()}</div>
@@ -4261,7 +4396,9 @@ function corelatiiHTML(c){
     <div class="sub" style="margin-top:8px">Corelația merge de la −1 la 1: 1 înseamnă că se mișcă identic, 0 că nu au legătură. Peste 0,7 le socotim în același grup.</div></div></details>
 </div>`;
 }
-function randamentHTML(){
+// v0.79: cu bilanțul complet (toate conturile), câștigul real stă primul; estimarea din serie rămâne dedesubt
+function randamentHTML(){ const bl = bilantBani(), h = randamentEstimatHTML(); return bl?.total && bl.toate ? bilantHTML() + h : h + bilantHTML(); }
+function randamentEstimatHTML(){
   const cont = S.cont || 'toate', r = randamentAfisat(cont);
   const t212 = cont==='toate' && r.estimat ? randamentAfisat('Trading 212') : null;
   const titlu = `<div class="sec"><h2>Randamentul tău ${q('xirr')}</h2></div>`;
@@ -4907,7 +5044,7 @@ function vAnaliza(){
     ${tile('randament','racheta',titluRandament(rand),Number.isFinite(rand.v)?sg(rand.v,1)+'<small>%</small>':'–',esc(rand.motiv),'','lat')}
     ${tile('randament','glob','Inflația României',inflatie?nf(inflatie.an,1)+'<small>%</small>':'–',inflatie?`${esc(lunaInfl(inflatie))} · Eurostat (IAPC)`:'Așteptăm prima valoare publicată')}
     ${tile('vwce','trofeu','Tu față de VWCE', dif!=null?sgL(dif,0)+' <small>lei</small>':'–', dif!=null?'Simulare cu aceleași fluxuri':'Istoric complet sau cotații comparabile indisponibile')}
-    ${tile('castig','monede','Câștig pe poziții', pnl.lei!=null?sgL(pnl.lei)+' <small>lei</small>':'–', pnl.estimat?'Parțial estimat din cauza cursului istoric':cs[0]?.pnlRON>0?`${esc(cs[0].symbol)} are cel mai mare câștig`:'Poziții deschise', `<div class="minib">${cs.slice(0,6).map(p=>`<i style="height:${Math.max(Math.abs(p.pnlRON)/mx*100,6)}%;background:var(${p.pnlRON>=0?'--pos':'--neg'})"></i>`).join('')}</div>`)}
+    ${tile('castig','monede','Câștig pe pozițiile deschise', pnl.lei!=null?sgL(pnl.lei)+' <small>lei</small>':'–', pnl.estimat?'Parțial estimat din cauza cursului istoric':cs[0]?.pnlRON>0?`${esc(cs[0].symbol)} are cel mai mare câștig`:'Poziții deschise', `<div class="minib">${cs.slice(0,6).map(p=>`<i style="height:${Math.max(Math.abs(p.pnlRON)/mx*100,6)}%;background:var(${p.pnlRON>=0?'--pos':'--neg'})"></i>`).join('')}</div>`)}
     ${an.length&&!incepator()?tile('an','stea','Pe un an vs VWCE', `${esc(an[0].s)} <small>${sg(an[0].d,0)} pp</small>`, `cea mai slabă: ${esc(an.at(-1).s)} ${sg(an.at(-1).d,0)} pp`,'','lat'):''}
   </div>`;
   G.risc = `<div class="sec gsec"><h2>Riscul</h2><span class="sub">cât de tare se poate mișca</span></div><div class="bento">
@@ -6166,7 +6303,7 @@ const CMD = Object.freeze(Object.assign(Object.create(null), {
   deschideLectiePotrivita, arataRecap, raspundeRecap, simulator, verificaInainte, verifRasp, verifGata,
   tokenFoaie, setTokenExp, setCronExp, calculatoareFoaie, calcAcces, rapSari, rapComuta, glosCauta, glosFiltru, profDeschide, exercitii, exAlege, exUrm, simCriza, creeazaCalculator, descarcaCalculator, calculatorDetalii, stergeCalculatorIntreaba, stergeCalculator, conectCalcFoaie, calcMod, alegeFisCalc, deschideCalculator, raportLuna, raportAnFoaie, tiparesteRaport, setIncepator, tur, reiaTur, verificaPornire, exportFoaie, exporta, optimizareFoaie, gxSelecteaza,
   activeazaPush, activeazaNativ, testPush, opresteNotificari, comutaTipPush, comutaDiscret, salveazaPreferintePush, amanaPush, notificariFoaie,
-  poveste, hartaAcasa, setFiltruNout, deschideDinNout, ghidFundal, conexiuniFoaie, verificareFoaie, parolaFoaie, aspectFoaie, ajutorFoaie, automatFoaie
+  poveste, hartaAcasa, setFiltruNout, deschideDinNout, ghidFundal, conexiuniFoaie, verificareFoaie, alegeExtrasEtoro, stergeExtrasEtoro, parolaFoaie, aspectFoaie, ajutorFoaie, automatFoaie
 }));
 function ruleazaCmd(spec, el, ev){
   let a; try { a = JSON.parse(spec); } catch(e) { return; }

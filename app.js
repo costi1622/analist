@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.77.0';
+const APP_VER = '0.78.0';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -1068,7 +1068,12 @@ function verificaRandament(){
   for (const [cont, x] of Object.entries(ev?.cont || {})) {
     if (!Array.isArray(x.v) || x.v.length !== ev.d?.length || !x.v.length) continue;
     const b = sumeBroker(cont), vf = x.v.at(-1), dv = vf - b.v;
-    randuri.push({ cont, tip: 'valoare', ok: Math.abs(dv) <= Math.max(5, b.v * .01), serie: vf, broker: b.v, dif: dv });
+    const okV = Math.abs(dv) <= Math.max(5, b.v * .01);
+    // v0.78: care poziții lipsesc, probabil: cele fără istoric de prețuri și cele cu alt simbol la broker (GOOG pentru GOOGL),
+    // pe care analiza până la 0.49 le lăsa pe dinafară
+    const lipsa = okV ? [] : (SNAP.pozitii || []).filter(p => !p.virtual).flatMap(p => (p.brokers || []).filter(x => x.broker === cont && x.valueRON > 0
+      && ((x.symbol && x.symbol !== p.symbol) || !(p.serie?.d?.length > 1))).map(x => ({ symbol: x.symbol || p.symbol, lei: x.valueRON })));
+    randuri.push({ cont, tip: 'valoare', ok: okV, serie: vf, broker: b.v, dif: dv, lipsa });
     if (x.v[0] < 1 && b.cost && b.c > 0 && Array.isArray(x.f)) {
       const depus = x.f.reduce((a, y) => a + (Number.isFinite(y) ? y : 0), 0), cs = vf - depus, cb = b.v - b.c, d = cs - cb;
       randuri.push({ cont, tip: 'castig', ok: Math.abs(d) <= Math.max(25, b.c * .03), serie: cs, broker: cb, dif: d, depus, cost: b.c });
@@ -1090,7 +1095,9 @@ function verificaCurs(){
     if (!(fx[m] > 0)) continue; const l = [];
     for (const p of SNAP.pozitii) { if (p.virtual || p.moneda !== m || !(p.ind?.pret > 0) || p.ind?.data !== zi) continue;
       for (const b of p.brokers || []) if (b.broker === 'Trading 212' && b.qty > 0 && b.valueRON > 0) l.push(b.valueRON / (b.qty * p.ind.pret)); }
-    if (l.length) { const med = mediana(l), d = (med / fx[m] - 1) * 100; r.push({ tip: 'broker', moneda: m, ok: Math.abs(d) <= 2, broker: med, bnr: fx[m], dif: d, n: l.length }); }
+    if (l.length) { const med = mediana(l), d = (med / fx[m] - 1) * 100;
+      // v0.78: când cursul vine chiar de la Trading 212 (BNR n-a răspuns), comparația e cu el însuși: nu spune nimic
+      r.push(fx.sursa === 'Trading 212' ? { tip: 'broker', moneda: m, ok: null, circular: true, n: l.length } : { tip: 'broker', moneda: m, ok: Math.abs(d) <= 2, broker: med, bnr: fx[m], dif: d, n: l.length }); }
   }
   // eToro: valoarea în lei = valoarea în dolari × cursul analizei, la fiecare poziție
   const e = SNAP.pozitii.flatMap(p => p.virtual ? [] : p.brokers || []).filter(b => b.broker === 'eToro' && b.valueUSD > 0 && b.valueRON > 0);
@@ -1110,13 +1117,14 @@ function verificareFoaie(){
   h += `<div class="lbl" style="margin:0 0 8px">Randamentul</div>`;
   if (rd?.peBani) h += `<div class="card" style="margin-bottom:8px"><div class="lbl">Câștig pe banii puși, din costurile brokerilor</div><div class="hero fd ${cls(rd.peBani.pct)}" style="font-size:var(--t5)">${sg(rd.peBani.pct,1)}<small>%</small></div><div class="sub">${sgL(rd.peBani.lei,0)} lei față de ${lei(rd.peBani.cost,0)} plătiți pe pozițiile deschise${rd.peBani.complet?'':', fără pozițiile care nu au cost raportat'}. Nu e anualizat și nu ține cont de când ai pus banii; nu include vânzările și dividendele.</div></div>`;
   h += `<div class="card grp">${(rd?.randuri || []).map(r => r.tip === 'valoare'
-      ? rand('--acc', `${esc(r.cont)}: valoarea de azi`, `din serie ${lei(r.serie,0)} · la broker ${lei(r.broker,0)}${r.ok?'':`. Diferă cu ${sgL(r.dif,0)} lei: unele poziții nu au istoric de prețuri și lipsesc din estimare.`}`, r.ok)
+      ? rand('--acc', `${esc(r.cont)}: valoarea de azi`, `din serie ${lei(r.serie,0)} · la broker ${lei(r.broker,0)}${r.ok?'':`. Diferă cu ${sgL(r.dif,0)} lei: ${r.lipsa?.length ? `lipsesc din estimare ${r.lipsa.map(x=>`${esc(x.symbol)} (${lei(x.lei,0)})`).join(', ')}` : 'unele poziții lipsesc din estimare'}. Se repară cu analiza 0.50.`}`, r.ok)
       : r.ok == null ? rand('--mut', `${esc(r.cont)}: câștigul pe tot istoricul`, `Nu se poate compara: ${esc(r.motiv)}.`, null)
       : rand('--acc', `${esc(r.cont)}: câștigul pe tot istoricul`, `din serie ${sgL(r.serie,0)} lei (${lei(r.depus,0)} puși) · la broker ${sgL(r.broker,0)} lei (${lei(r.cost,0)} cost)${r.ok?'':`. Diferă cu ${sgL(r.dif,0)} lei, deci estimarea randamentului pentru ${esc(r.cont)} nu e de încredere. Cifra sigură e câștigul raportat de broker.`}`, r.ok)).join('') || '<div class="det sub">Seria zilnică a conturilor apare după prima analiză.</div>'}</div>`;
   h += `<div class="lbl" style="margin:16px 0 8px">Cursul valutar</div><div class="card grp">${cs.map(x => x.tip === 'vechime'
       ? rand('--acc', 'Cursul BNR e de azi', x.ok ? `din ${esc(ziRo(x.data))}` : `e din ${esc(ziRo(x.data))}, de acum ${x.n} zile lucrătoare. Analiza nu a putut citi cursul nou.`, x.ok)
       : x.tip === 'sursa' ? rand('--mut', 'Sursa cursului', `${esc(x.sursa)}, nu BNR (BNR nu a răspuns la ultima analiză).`, null)
       : x.tip === 'plauzibil' ? rand('--acc', 'Cursul e plauzibil', `1 USD = ${nf(x.usd,4)} lei · 1 EUR = ${nf(x.eur,4)} lei${x.ok?'':'. Valorile ies din intervalul obișnuit: cel mai probabil o eroare de citire.'}`, x.ok)
+      : x.tip === 'broker' && x.circular ? rand('--mut', `Trading 212 folosește același curs (${x.moneda})`, 'Nu se poate verifica: cursul analizei vine chiar de la Trading 212, pentru că BNR n-a răspuns.', null)
       : x.tip === 'broker' ? rand('--acc', `Trading 212 folosește același curs (${x.moneda})`, `${nf(x.broker,4)} lei la Trading 212 · ${nf(x.bnr,4)} la BNR · ${sg(x.dif,2)}%, din ${x.n} ${x.n===1?'poziție':'poziții'}${x.ok?'':'. Diferența e prea mare: valoarea în lei a unor poziții poate fi greșită.'}`, x.ok)
       : rand('--acc', 'eToro, convertit corect în lei', x.ok ? `toate cele ${x.n} poziții folosesc cursul analizei` : `o poziție e convertită cu un curs diferit cu ${nf(x.dif,1)}%`, x.ok)).join('') || '<div class="det sub">Apare după prima analiză.</div>'}</div>
     <div class="sub" style="margin-top:8px">Se verifică la fiecare analiză nouă, pe telefon. Nu trimite nimic în GitHub.</div>

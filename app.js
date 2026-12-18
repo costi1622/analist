@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.76.0';
+const APP_VER = '0.76.1';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -308,8 +308,19 @@ function salut(){ const h = +new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/B
   return h < 5 ? 'Noapte bună' : h < 11 ? 'Bună dimineața' : h < 18 ? 'Bună ziua' : 'Bună seara'; }
 function salutSub(){ try { if (typeof bursaDeschisa === 'function' && bursaDeschisa()) return 'Bursa e deschisă. Hai să vedem cum stai.'; } catch(e) {}
   const z = new Date().getDay(); return z === 0 || z === 6 ? 'Bursa e închisă azi. Portofoliul tău te așteaptă.' : 'Analistul tău personal pe bursă.'; }
+// v0.76.1: după pauza impusă de parolele greșite, câmpul și butonul se reactivează singure (înainte rămâneau blocate până la
+// redeschiderea aplicației), iar butonul numără secundele rămase.
+function pauzaParola(){
+  clearTimeout(pauzaParola.t); const e = S.esec || {};
+  if (V || !$('pw')) return;
+  const ramas = (e.pana || 0) - Date.now();
+  if (ramas <= 0) { if ($('pw').disabled) { $('pw').disabled = false; $('bdeb').disabled = false; $('bdeb').textContent = 'Deblochează'; $('pw').focus?.(); } return; }
+  $('bdeb').textContent = `Mai încearcă peste ${Math.ceil(ramas/1000)} s`;
+  pauzaParola.t = setTimeout(pauzaParola, Math.min(1000, ramas % 1000 || 1000) + 20);
+}
 function vBlocat(){
   const e = S.esec || {n:0}, astept = Date.now() < (e.pana||0), bio = !!citesteSeif()?.bio;
+  if (astept) setTimeout(pauzaParola, 0);
   if (bio && !vBlocat.incercat) { vBlocat.incercat = true; dupaSplash(()=>deblocheazaAmprenta(true)); } // amprenta se cere imediat ce pleacă ecranul de pornire (nu peste el)
   return `<div class="lockbg" aria-hidden="true"><i class="neb n1"></i><i class="neb n2"></i><span class="lorb"><span class="lo o1"><b></b></span><span class="lo o2"><b></b></span><span class="lo o3"><b></b></span></span><i class="cad c1"></i><i class="cad c2"></i><i class="cad c3"></i></div>
   <div class="lockscene"><div class="lockworld" aria-hidden="true"><i></i><b></b></div><div class="lockw">
@@ -318,7 +329,7 @@ function vBlocat(){
     <div class="sub lksub" style="margin-bottom:24px">${esc(salutSub())}</div>
     ${bio?`<button class="bio" id="bbio" data-c="${A('deblocheazaAmprenta')}">${AMPRENTA}Deblochează cu amprenta</button><div class="sub" style="margin:-4px 0 12px">sau cu parola</div>`:''}
     <input id="pw" type="password" autocomplete="current-password" placeholder="Parola" data-kd="${A('enterDeblocheaza','$ev')}" ${astept?'disabled':''}>
-    <button class="btn ${bio?'ghost':''}" id="bdeb" data-c="${A('deblocheaza')}" ${astept?'disabled':''}>${astept?'Prea multe încercări greșite':'Deblochează'}</button>
+    <button class="btn ${bio?'ghost':''}" id="bdeb" data-c="${A('deblocheaza')}" ${astept?'disabled':''}>${astept?`Mai încearcă peste ${Math.ceil((e.pana-Date.now())/1000)} s`:'Deblochează'}</button>
     ${e.n?`<div class="sub" style="margin-top:12px">Încercări greșite: ${e.n}</div>`:''}
     <button class="link" style="margin-top:28px;color:var(--mut);font-size:var(--t2)" data-c="${A('uitatParola')}">Ai uitat parola?</button>
     <footer style="margin-top:24px">${versiuneHTML()}</footer>
@@ -682,7 +693,7 @@ async function reincarcaDate({sesiune, repo}){
       });
       saveFIS(); await dinCache(rap);
       if (!curent()) return;
-      ULTIM=Date.now(); verificaCod().catch(()=>{}); versiuneSite().then(v=>{ if (curent() && v && analizaNoua() && VIEW==='azi') render(); }).catch(()=>{});
+      ULTIM=Date.now(); verificaCod().catch(()=>{}); if (typeof verificaRulari === 'function') setTimeout(()=>verificaRulari().catch(()=>{}), 1500); versiuneSite().then(v=>{ if (curent() && v && analizaNoua() && VIEW==='azi') render(); }).catch(()=>{});
       const altele = rez.slice(2).some(x=>x.schimbat);
       const schimbat = portofoliuNou || raportAcceptat || stareRaportSchimbata || altele || eraOffline || !LOADED;
       LOADED=true; stare(); if (schimbat) { ANIM=true; render(); }
@@ -754,7 +765,29 @@ function bandaVechime(){
   const av = dateVechi(); let h = '';
   if (av) h += `<div class="al err"><b>Datele sunt din ${esc(ziRo(av.data))}</b>${av.zile>=1?` (de ${zileTxt(av.zile)})`:''}. Analiza de seară a lipsit ${av.ratate===1?'o dată':`${av.ratate} ${de(av.ratate)}seri la rând`}. Verifică în GitHub → Actions dacă rulările au eșuat.</div>`;
   for (const a of SNAP.erori || []) h += `<div class="al err"><b>Problemă la ultima rulare:</b> ${esc(a)}</div>`;
+  // v0.76.1: prețurile de azi stau pe loc în timpul bursei (verificările eșuează sau nu mai pornesc)
+  const ultim = intraValid() ? INTRA.generat : SNAP.generat;
+  if (!av && bursaDeschisa() && varstaDate() > 75*60e3 && RULARI_ZI && ultim) {
+    const ora = ziBucuresti(new Date(ultim)) === ziBucuresti() ? `de la ${oraRo(ultim)}` : `din ${esc(cand(ultim))}`;
+    if (RULARI_ZI.esuate) h += `<div class="al err"><b>Prețurile sunt ${ora}.</b> ${RULARI_ZI.esuate===1?'Ultima verificare din GitHub a eșuat':`Ultimele ${RULARI_ZI.esuate} verificări din GitHub au eșuat`}, așa că cifrele nu se mai actualizează. <button class="link" data-c="${A('conexiuniFoaie')}">Vezi de ce</button></div>`;
+    else if (!RULARI_ZI.ultima || Date.now() - Date.parse(RULARI_ZI.ultima) > 60*60e3) h += `<div class="al warn"><b>Prețurile sunt ${ora}.</b> Nicio verificare n-a mai pornit ${RULARI_ZI.ultima && ziBucuresti(new Date(RULARI_ZI.ultima)) === ziBucuresti() ? `de la ${oraRo(RULARI_ZI.ultima)}` : 'azi'}: GitHub sau cron-job.org nu au rulat-o. <button class="link" data-c="${A('actualizeaza')}">Actualizează acum</button></div>`;
+  }
+  // v0.76.1: prețuri de azi care par greșite (o divizare, un preț lipsă): poziția rămâne la prețul analizei, dar spunem de ce
+  const dub = intraDubioase();
+  if (dub.length) h += `<div class="al warn"><b>${dub.length===1?'Un preț de azi pare greșit':'Câteva prețuri de azi par greșite'}:</b> ${dub.map(x=>`${esc(x.symbol)} ${Number.isFinite(x.var) && x.pret > 0 ? sg(x.var,0)+'%' : '(preț lipsă)'}`).join(', ')}. Poate fi o eroare de date sau o divizare a acțiunilor. Până la analiza de seară, ${dub.length===1?'poziția e socotită':'pozițiile sunt socotite'} la prețul de ieri.</div>`;
   return h;
+}
+// v0.76.1: ce s-a întâmplat cu verificările din timpul zilei, doar când prețurile au peste 75 de minute în timpul bursei
+// (o cerere la cel mult 10 minute; tokenul calculatorului „doar citire” nu vede rulările, deci acolo nu întrebăm)
+var RULARI_ZI = null;
+async function verificaRulari(){
+  if (!live() || !V || ePCcitire() || OFFLINE || !bursaDeschisa() || varstaDate() < 75*60e3) { RULARI_ZI = null; return; }
+  if (Date.now() - (verificaRulari.t || 0) < 10*60e3) return; verificaRulari.t = Date.now();
+  const r = await gh('/actions/workflows/analiza.yml/runs?per_page=6', { optional:true }).catch(() => null); if (!r) return;
+  const l = (r.workflow_runs || []).filter(x => x && typeof x.created_at === 'string'); let esuate = 0;
+  for (const x of l) { if (x.status !== 'completed') continue; if (x.conclusion === 'success') break; if (x.conclusion === 'failure') esuate++; }
+  const nou = { esuate, ultima: l[0]?.created_at || null }, schimbat = JSON.stringify(nou) !== JSON.stringify(RULARI_ZI && { esuate: RULARI_ZI.esuate, ultima: RULARI_ZI.ultima });
+  RULARI_ZI = nou; if (schimbat && VIEW === 'azi' && !GO_PEND) render();
 }
 function stare(){
   const p=$('pill'); p.className='pill'+(OFFLINE?' off':''); p.textContent='Offline';
@@ -2285,7 +2318,7 @@ function ancora(direct){
   ANCORA_ASTEAPTA = ''; if (!h) return;
   if (!SNAP && h!=='setari' && !(h==='raport' && V && LOADED)) { ANCORA_ASTEAPTA = h.slice(0, 40); return; }
   if (h.startsWith('n=')) { deschideNotif(h.slice(2)); return; }
-  if (h.startsWith('s=')) { const sym=h.slice(2); if (/^[A-Z0-9.]{1,12}$/.test(sym) && SNAP.pozitii.some(p=>p.symbol===sym)) { go('azi'); setTimeout(()=>detaliu(sym),60); } else go('azi'); }
+  if (h.startsWith('s=')) { const sym=h.slice(2); if (/^[A-Z0-9.]{1,12}$/.test(sym) && SNAP.pozitii.some(p=>p.symbol===sym)) { go('azi'); setTimeout(()=>detaliu(sym),60); } else { go('azi'); if (/^[A-Z0-9.]{1,12}$/.test(sym)) setTimeout(()=>toast(`${sym} nu mai e în portofoliu.`), 300); } }
   else if (h==='raport') {
     const sesiune = V, repo = S.repo; go('azi');
     setTimeout(()=>{ if (V === sesiune && S.repo === repo) { raport(); reincarca(); } },60);
@@ -2386,10 +2419,15 @@ function costEtoroHTML(){
 // zilei (la 30 de minute sau la „Actualizează”) dă prețul de acum al fiecărei poziții: factorul = preț acum / preț din analiză
 // (× cursul de acum / cursul de atunci, când analiza e de ieri). Cantitățile rămân cele din analiză, ca să rămână corect și câștigul:
 // o cumpărare de azi intră cu tot cu cost la analiza de seară. Prețurile marcate „de verificat” (mișcări imposibile) nu se folosesc.
+// v0.76.1: un preț din verificarea de azi e folosit doar dacă e plauzibil: nemarcat „de verificat”, pozitiv și cel mult
+// de două ori mai mare sau la jumătate față de analiză. Aceeași regulă pentru valoare și pentru „azi” (înainte, un preț 0
+// era ignorat la valoare, dar apărea ca −100% la mișcarea zilei).
+function intraOk(x){ return !!x && !x.deVerificat && x.fs > .5 && x.fs < 2 && !(x.pret != null && !(x.pret > 0)) && Number.isFinite(x.var) && x.var > -50 && x.var < 100; }
+function intraDubioase(){ return intraValid() && Array.isArray(INTRA.pozitii) ? INTRA.pozitii.filter(x => x && !intraOk(x) && SNAP.pozitii.some(p => p.symbol === x.symbol && !p.virtual)) : []; }
 function factorLive(sym){
   if (!intraValid()) return null;
   const x = INTRA.pozitii.find(y=>y.symbol===sym);
-  if (!x || x.deVerificat || !(x.fs>0)) return null;
+  if (!intraOk(x)) return null;
   const fx = ziBucuresti(new Date(SNAP.generat)) < ziBucuresti() && Number.isFinite(x.var) && Number.isFinite(x.varLei) ? (1+x.varLei/100)/(1+x.var/100) : 1;
   const f = x.fs*fx; return f>0.5 && f<2 ? {f, usd:x.fs} : null;
 }
@@ -2576,7 +2614,7 @@ function sedintaDeschisa(p, iso){
 }
 const oraRo = iso => new Date(iso).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
 function miscare(p){
-  const iv = intraValid() ? INTRA.pozitii.find(y => y.symbol === p.symbol && y.var != null && !y.deVerificat) : null;
+  const iv = intraValid() ? INTRA.pozitii.find(y => y.symbol === p.symbol && intraOk(y)) : null;
   if (iv) return { x: iv.var, xl: iv.varLei ?? iv.var, f: iv.fs ?? 1, pret: iv.pret, cand: 'acum', ora: INTRA.generat };
   const x = p.ind?.r1z; if (x == null) return null;
   const desc = SNAP?.generat && p.ind?.data === SNAP.generat.slice(0, 10) && sedintaDeschisa(p, SNAP.generat);
@@ -3080,7 +3118,7 @@ function detaliu(sym, zile){
     <div style="display:flex;gap:16px;align-items:center">${avatar(p,'lg')}<div style="flex:1;min-width:0"><div class="row"><div class="fd" style="font-size:var(--t5);font-weight:700">${p.oportunitate?`<span class="star">${ic('stea')}</span>`:''}${esc(p.symbol)}</div>${chipP(p)}</div>
       <div class="sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.name||'')}</div>${laBroker(p)?`<div class="sub">${esc(laBroker(p))}</div>`:''}${ecusonSector(p)}</div></div></div>
   <div class="card erou ferou ${tr(MISC(p))}">
-    <div class="row" style="align-items:flex-end;flex-wrap:wrap"><div><div class="hero num" style="font-size:var(--t6);margin:0">${nf(miscare(p)?.pret ?? i.pret)}<small>${esc(p.moneda||'')}</small></div><div class="sub">${({ acum: 'preț acum', azi: `preț la ${oraRo(SNAP.generat)} (bursa e deschisă)` })[miscare(p)?.cand] || 'preț de închidere'}</div></div>
+    <div class="row" style="align-items:flex-end;flex-wrap:wrap"><div><div class="hero num" style="font-size:var(--t6);margin:0">${nf(miscare(p)?.pret ?? i.pret)}<small>${esc(p.moneda||'')}</small></div><div class="sub">${({ acum: 'preț acum', azi: `preț la ${oraRo(SNAP.generat)} (bursa e deschisă)` })[miscare(p)?.cand] || 'preț de închidere'}${intraDubioase().some(x=>x.symbol===p.symbol) ? '. Prețul primit azi pare greșit (o eroare de date sau o divizare), așa că rămâne cel de ieri.' : ''}</div></div>
       <div style="text-align:right">${mv(MISC(p),1)}<div class="sub" style="margin-top:4px">${momentPoz(p)}</div></div></div>
     ${graf}
     <div class="kpi3 num">

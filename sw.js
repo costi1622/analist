@@ -2,7 +2,7 @@
 // Analist service worker: aplicația pornește instant și fără rețea.
 // Cache versionat: o versiune nouă se instalează în fundal și așteaptă până apeși „Reîncarcă”.
 // Datele din GitHub NU trec pe aici (alt domeniu); aplicația le ține singură, cu ETag.
-const CACHE = 'analist-0.76.0';
+const CACHE = 'analist-0.76.1';
 // v0.73: doar ce trebuie ca aplicația să pornească e obligatoriu. Fonturile și fundalurile se pun în cache dacă există:
 // un fișier lipsă (de ex. uitat la urcare) nu mai blochează versiunea nouă; aplicația îl arată în Setări → Despre.
 const SHELL = ['./', 'index.html', 'stil.css', 'app.js', 'garda.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'badge-96.png', 'analiza/runner/engine.js', 'analiza/runner/config.js'];

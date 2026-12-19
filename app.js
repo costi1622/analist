@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.80.0';
+const APP_VER = '0.81.0';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -3024,6 +3024,11 @@ function siglaPlata(img){
     x0=Math.min(x0,px); x1=Math.max(x1,px); y0=Math.min(y0,py); y1=Math.max(y1,py); const c=(d[i]>>4)+'.'+(d[i+1]>>4)+'.'+(d[i+2]>>4); nr[c]=(nr[c]||0)+1; }
   if (viz < W*W*0.12) return false;
   if (Math.max(...Object.values(nr)) / viz <= 0.9) return false; // are mai multe culori: o siglă adevărată
+  // v0.80.1: o siglă mică pe un fond mare, de o singură culoare (de exemplu „G”-ul Google sau semnul TSMC pe pătrat alb), nu e pată:
+  // dacă măcar 2% din pixeli au o culoare clar diferită de fond, e o siglă adevărată
+  { const dom = Object.entries(nr).sort((a,b)=>b[1]-a[1])[0][0].split('.').map(v=>(+v)*16+8); let alt = 0;
+    for (let i=0; i<d.length; i+=4) if (d[i+3]>=128 && Math.abs(d[i]-dom[0])+Math.abs(d[i+1]-dom[1])+Math.abs(d[i+2]-dom[2]) > 90) alt++;
+    if (alt / viz >= 0.02) return false; }
   // o singură culoare: e pată dacă umple aproape tot dreptunghiul ei (pătrat) sau elipsa din el (disc)
   const bw=x1-x0+1, bh=y1-y0+1, cx=x0+bw/2, cy=y0+bh/2; let inE=0, vizE=0;
   for (let py=y0; py<=y1; py++) for (let px=x0; px<=x1; px++) { const e=((px+.5-cx)/(bw/2))**2+((py+.5-cy)/(bh/2))**2 <= 1; if (!e) continue; inE++; if (d[(py*W+px)*4+3]>=128) vizE++; }
@@ -4765,11 +4770,13 @@ function galaxie(){
     if (!cv.isConnected || VIEW!=='analiza') { GX.on=false; return; }
     if (document.hidden || (GX.viz===false && !st.drag)) { GX.on=false; return; }
     const activ = st.drag || Math.abs(st.vy)>=0.0004 || st.met;
-    // v0.80: cât e deschisă o foaie sau derulezi pagina, galaxia stă (verifică din nou peste un sfert de secundă, fără să deseneze)
-    if (SHEET_ON() || (!st.drag && now - (GX.derulat||0) < 220)) { GX.ult = 0; GX.raf = 0; clearTimeout(GX.tAst); GX.tAst = setTimeout(() => { if (GX.on && cv.isConnected) GX.raf = requestAnimationFrame(cadru); }, 250); return; }
+    // v0.80: cât e deschisă o foaie, galaxia stă (verifică din nou peste un sfert de secundă, fără să deseneze)
+    if (SHEET_ON()) { GX.ult = 0; GX.raf = 0; clearTimeout(GX.tAst); GX.tAst = setTimeout(() => { if (GX.on && cv.isConnected) GX.raf = requestAnimationFrame(cadru); }, 250); return; }
     // v0.80: ritmul după cât de recent ai atins-o (telefon: 30 de cadre pe secundă, 20 după 8 s, 10 după 45 s; calculator: 60 / 30 / 15)
     // și după cât ține pasul telefonul (măsurat pe timpul real dintre cadre, care include și placa video)
-    const liber = now-(GX.atins||0), tinta = (activ && liber < 8000 ? (GX_LIN ? 15 : 32) : liber < 8000 ? (GX_LIN ? 15 : 33) : liber < 45000 ? (GX_LIN ? 32 : 50) : (GX_LIN ? 66 : 100)) * (GX.lent || 1);
+    // v0.80.1: în timpul derulării galaxia merge mai departe, la 20 de cadre pe secundă, fără lucrări noi (fundal, planete noi)
+    const derul = !st.drag && now - (GX.derulat||0) < 250;
+    const liber = now-(GX.atins||0), tinta = (derul ? (GX_LIN ? 33 : 66) : activ && liber < 8000 ? (GX_LIN ? 15 : 32) : liber < 8000 ? (GX_LIN ? 15 : 33) : liber < 45000 ? (GX_LIN ? 32 : 50) : (GX_LIN ? 66 : 100)) * (GX.lent || 1);
     if (!calm && !st.drag && now-(GX.ult||0) < tinta) { GX.raf = requestAnimationFrame(cadru); return; }
     if (GX.ult) { const real = now - GX.ult; GX.int = GX.int == null ? real/tinta : GX.int*.9 + real/tinta*.1; }
     const t0c = performance.now();
@@ -4782,7 +4789,7 @@ function galaxie(){
     ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,cv.width,cv.height);
     ctx.setTransform(dpr,0,0,dpr,0,0); ctx.imageSmoothingQuality = 'high';
     const ax = calm ? 0 : Math.sin(st.yaw*.45)*W*.065, ay = calm ? 0 : (st.tilt-.58)*H*.22;
-    if (GX.bg && (now - (GX.bgUlt||0) > (st.drag || activ ? 66 : 250) || !GX.bgUlt)) { GX.bgUlt = now; const mh = cssv('--m2') || '#16c6b0', mc = mh.length===7 ? [parseInt(mh.slice(1,3),16)/255, parseInt(mh.slice(3,5),16)/255, parseInt(mh.slice(5,7),16)/255] : [.4,.6,.9];
+    if (GX.bg && (!GX.bgUlt || (!derul && now - GX.bgUlt > (st.drag || activ ? 66 : 250)))) { GX.bgUlt = now; const mh = cssv('--m2') || '#16c6b0', mc = mh.length===7 ? [parseInt(mh.slice(1,3),16)/255, parseInt(mh.slice(3,5),16)/255, parseInt(mh.slice(5,7),16)/255] : [.4,.6,.9];
       GX.bg.draw(t, t*.02 + st.yaw*.15, .42 + .2*Math.min(1,Math.max(0,(st.tilt-.5)/.4)), [st.drag||calm ? 0 : Math.sin(st.yaw*.45)*.5, (st.tilt-.58)*.8], st.concentrare ? .55 : 1, mc, W/H < 1.25 ? 1.75 : 1.3); }
     else if (!GX.bg) { if (!disc) disc = GX.disc = gxDisc(); ctx.globalAlpha = st.concentrare ? .46 : .78;
     ctx.globalCompositeOperation = 'screen';
@@ -4808,7 +4815,7 @@ function galaxie(){
     // sistemul se rotește rigid (toate planetele cu aceeași viteză): așezarea fără suprapuneri din gxDate rămâne valabilă
     const P_ = D.pl.map(x=>{ const f = x.th + st.yaw, a = x.o.R*S0, r = Math.max(4.5, x.rn*S0);
       return { ...x, R:x.o.R, f, r, q:{ x:cx+a*Math.cos(f), y:cy+a*Math.sin(f)*inc, z:Math.sin(f) } }; });
-    const buget = { pana: performance.now()+(GX_LIN ? 6 : 3), facute: 0 }; const ET = [];
+    const buget = { pana: derul ? 0 : performance.now()+(GX_LIN ? 6 : 3), facute: derul ? 1 : 0 }; const ET = [];
     const inel = (o, fata) => { for (let k=0;k<11;k++) { const f=1.3+k*0.09; if (f>1.84 && f<1.95) continue; const al=(0.3+0.35*Math.abs(Math.sin(k*1.7)))*(fata?1:0.8);
       ctx.beginPath(); ctx.ellipse(o.q.x,o.q.y,o.r*f,o.r*f*0.3,-0.22,fata?0:Math.PI,fata?Math.PI:6.283); ctx.strokeStyle=`rgba(${210+k*2},${190+k*2},${150+k*4},${al})`; ctx.lineWidth=o.r*0.09; ctx.stroke(); } };
     const sombraInel = (o, fata, ug) => { const { q, r } = o, ca = Math.cos(.22), sa = Math.sin(.22), sx = Math.cos(ug), sy = Math.sin(ug), px_ = sx*ca-sy*sa, py_ = (sx*sa+sy*ca)/.3, ang = Math.atan2(-py_, -px_);
@@ -4855,12 +4862,18 @@ function galaxie(){
     D.orb.forEach(o=>orbita(o,false)); P_.filter(x=>x.q.z<0).sort((a,b)=>a.q.z-b.q.z).forEach(planeta);
     const etfW = D.etfP, rs = Math.max(6,gxRazaETF(etfW)*S0);
     ctx.globalCompositeOperation = 'lighter';
+    // v0.80.1: coroana se pictează rar (la 120 ms) într-o imagine separată; între timp se desenează imaginea (un singur desen)
+    const Rc = Math.ceil(rs*5.4), cor = GX.coroana && GX.coroana.rs === rs && GX.coroana.dpr === dpr && (now - GX.coroana.t < 120 || derul) ? GX.coroana : null;
+    if (cor) ctx.drawImage(cor.c, cx-Rc, cy-Rc, Rc*2, Rc*2);
+    else { const oc = GX.coroana?.c && GX.coroana.rs === rs && GX.coroana.dpr === dpr ? GX.coroana.c : document.createElement('canvas'); oc.width = oc.height = Math.ceil(Rc*2*dpr); const octx = oc.getContext('2d'); octx.setTransform(dpr,0,0,dpr,0,0); octx.clearRect(0,0,Rc*2,Rc*2); octx.globalCompositeOperation='lighter';
+      const ctx0 = ctx, cx0 = cx, cy0 = cy; ((ctx, cx, cy) => {
     { const R2 = rs*(5+0.2*Math.sin(t*1.2)), g=ctx.createRadialGradient(cx,cy,rs*0.7,cx,cy,R2); g.addColorStop(0,'rgba(255,238,200,.34)'); g.addColorStop(0.3,'rgba(255,214,150,.13)'); g.addColorStop(1,'rgba(255,190,110,0)'); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(cx,cy,R2,0,6.283); ctx.fill(); }
     const NR=calm||!GX_LIN?24:48; for (let i=0;i<NR;i++) { const a0=i*6.2832/NR+t*.02, fl=.5+.5*Math.sin(t*(.6+(i%5)*.23)+i*1.7), len=rs*(1.05+.95*fl*(.5+.5*Math.sin(i*2.3))), w=.035+.02*((i*7)%3),
       x0=cx+Math.cos(a0)*rs*.9, y0=cy+Math.sin(a0)*rs*.9, x1=cx+Math.cos(a0)*(rs+len), y1=cy+Math.sin(a0)*(rs+len), nx=-Math.sin(a0)*rs*w, ny=Math.cos(a0)*rs*w, gr=ctx.createLinearGradient(x0,y0,x1,y1);
       gr.addColorStop(0,'rgba(255,230,180,.24)'); gr.addColorStop(1,'rgba(255,200,130,0)'); ctx.fillStyle=gr; ctx.beginPath(); ctx.moveTo(x0+nx,y0+ny); ctx.lineTo(x1,y1); ctx.lineTo(x0-nx,y0-ny); ctx.closePath(); ctx.fill(); }
     for (let k=0;k<3;k++) { const a0=t*.05+k*2.1, hg=rs*(.35+.3*Math.sin(t*.5+k*1.9)), sp=.22+.08*Math.sin(t*.4+k), ax_=cx+Math.cos(a0-sp)*rs*.97, ay_=cy+Math.sin(a0-sp)*rs*.97, bx=cx+Math.cos(a0+sp)*rs*.97, by=cy+Math.sin(a0+sp)*rs*.97, qx=cx+Math.cos(a0)*(rs+hg*1.8), qy=cy+Math.sin(a0)*(rs+hg*1.8);
       for (const [wd,al] of [[rs*.16,.1],[rs*.06,.42]]) { ctx.beginPath(); ctx.moveTo(ax_,ay_); ctx.quadraticCurveTo(qx,qy,bx,by); ctx.strokeStyle=`rgba(255,${160+k*20},100,${al})`; ctx.lineWidth=wd; ctx.lineCap='round'; ctx.stroke(); } }
+      })(octx, Rc, Rc); GX.coroana = { c: oc, rs, dpr, t: now }; ctx0.drawImage(oc, cx0-Rc, cy0-Rc, Rc*2, Rc*2); }
     ctx.globalCompositeOperation = 'source-over'; ctx.lineCap = 'butt';
     const kS = (Math.round(rs*2)/2).toFixed(1); if (GX.soareK !== kS+dpr) { GX.soareImg = gxSoare(+kS, Math.min(Math.max(dpr*1.25, 2), 3.5)); GX.soareK = kS+dpr; }
     ctx.save(); ctx.translate(cx,cy); ctx.rotate(t*0.03); if (GX.soareImg.width) ctx.drawImage(GX.soareImg, -rs, -rs, rs*2, rs*2); ctx.restore();

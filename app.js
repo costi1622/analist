@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.79.0';
+const APP_VER = '0.80.0';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -1030,6 +1030,10 @@ function conturiEvolutie(cont){
 function randamentAfisat(cont = 'toate'){
   const r = randamentCont(cont), x = randPerioada(r.anual,r.dela,r.asOf);
   if (r.complet && x) return {...x, cont, de:r.dela, pana:r.asOf, motiv:'XIRR · execuții și dividende', vwce:randPerioada(r.vwce?.anual,r.dela,r.asOf)};
+  // v0.80: cu bilanțul banilor (depunerile reale), randamentul e cel real, nu estimarea din serie. Estimarea (de exemplu +24%)
+  // nu vedea pozițiile închise, comisioanele și cursul real al dolarilor; peste tot unde apărea (Acasă, povestea, Analiză), acum e cifra reală.
+  { const bl = typeof bilantBani === 'function' ? bilantBani() : null, c = cont === 'toate' ? (bl?.toate ? bl.total : null) : bl?.conturi?.find(z => z.cont === cont && z.complet);
+    if (Number.isFinite(c?.anual)) return { v: c.anual, an: true, real: true, et: 'pe an', cont, de: c.dela, pana: ziBucuresti(), motiv: `Real, din depunerile tale · ${c.castig >= 0 ? '+' : '−'}${S.privat ? '•••' : nf(Math.abs(c.castig), 0)} lei` }; }
   const ev = SNAP?.evolutie, pana = ev?.d?.at(-1);
   if (pana && M?.raportPerioada && !SNAP.golConfirmat) {
     const {conturi, partial} = conturiEvolutie(cont);
@@ -1158,7 +1162,9 @@ function bilantBani(){
   const e = (typeof V !== 'undefined' ? V : null)?.bilant?.etoro;
   if (e?.depuneri?.length && SNAP.fx?.USD > 0) {
     conturi.push({ cont:'eToro', flux:e.depuneri, pozitii:vedereCont('eToro').total, cash:(e.cashUSD||0)*SNAP.fx.USD, complet:true, pana:e.pana, importat:e.importat,
-      vechi: zileIntre(e.pana, azi, ziLucratoare) > 25, sursa:`din extrasul eToro până la ${ziRo(e.pana)}`, rezumat:e.rezumat });
+      // v0.80: extrasul rămâne bun cât timp nu pui bani noi (valoarea se actualizează singură din eToro). Îl cerem din nou doar
+      // când în cont e investit mai mult decât aveai la data extrasului (bani depuși = numerar + cost, „Ending Realized Equity”)
+      depasit: Number.isFinite(e.rezumat?.realizatUSD) && costEtoroUSD() > e.rezumat.realizatUSD + 3, sursa:`din extrasul eToro până la ${ziRo(e.pana)}`, rezumat:e.rezumat });
   }
   if (!conturi.length) return { conturi, lipsa: lipsaBilant(d, e), areExtras: !!e };
   for (const c of conturi) {
@@ -1174,6 +1180,7 @@ function bilantBani(){
   }
   return { conturi, total, toate, lipsa: lipsaBilant(d, e), areExtras: !!e };
 }
+function costEtoroUSD(){ return (SNAP?.pozitii||[]).filter(p=>!p.virtual).flatMap(p=>p.brokers||[]).filter(b=>b.broker==='eToro').reduce((a,b)=>a+(+b.costUSD||0),0); }
 function lipsaBilant(d, e){
   const l = [], brokeri = new Set((SNAP?.pozitii||[]).flatMap(p=>(p.brokers||[]).map(b=>b.broker)));
   if (brokeri.has('Trading 212') && !d?.lista?.length) l.push(d?.faraPermisiune ? 'Trading 212: cheia nu are permisiunea „History”. Adaug-o la cheie, în Trading 212 → Setări → API.' : 'Trading 212: depunerile apar după următoarea analiză completă (cu analiza 0.51).');
@@ -1187,7 +1194,7 @@ function bilantHTML(){
   let h = `<div class="sec"><h2>Bilanțul banilor</h2></div><div class="card bilant">`;
   if (b.total) h += `<div class="lbl">Câștigul tău real, din ${esc(lunaRo(b.total.dela))}</div><div class="hero fd ${cls(b.total.castig)}" style="font-size:var(--t6)">${sgL(b.total.castig,0)}<small>lei</small></div>
     <div class="sub">${lei(b.total.pus,0)} depuși · ${lei(b.total.valoare,0)} azi · ${sg(b.total.pct,1)}%${pe(b.total)}</div>`;
-  h += b.conturi.map(c => `<div class="row bil-cont" style="margin-top:12px"><div><b>${esc(c.cont)}</b><div class="sub">${lei(c.pus,0)} depuși · ${lei(c.valoare,0)} azi${c.cash>0.5?` (din care ${lei(c.cash,0)} numerar)`:''}</div><div class="sub" style="font-size:var(--t1)">${esc(c.sursa)}${c.complet?'':' · parțial'}${c.vechi?' · <span style="color:var(--warn)">extras vechi, încarcă unul nou</span>':''}</div></div>
+  h += b.conturi.map(c => `<div class="row bil-cont" style="margin-top:12px"><div><b>${esc(c.cont)}</b><div class="sub">${lei(c.pus,0)} depuși · ${lei(c.valoare,0)} azi${c.cash>0.5?` (din care ${lei(c.cash,0)} numerar)`:''}</div><div class="sub" style="font-size:var(--t1)">${esc(c.sursa)}${c.complet?'':' · parțial'}${c.depasit?' · <span style="color:var(--warn)">ai investit mai mult decât la data extrasului: dacă ai depus între timp, încarcă unul nou</span>':''}</div></div>
     <div style="text-align:right"><b class="${cls(c.castig)}">${sgL(c.castig,0)} lei</b><div class="sub">${sg(c.pct,1)}%${pe(c)}</div></div></div>`).join('');
   const r = b.conturi.find(c=>c.rezumat)?.rezumat;
   if (r) h += `<details style="margin-top:12px"><summary class="sub">Unde s-au dus banii la eToro (din extras, în dolari)</summary><div class="kv num" style="margin-top:8px">${[['Comisioane de deschidere și închidere', r.spread],['Pozițiile închise (profit sau pierdere)', r.inchise],['Taxe overnight (CFD, crypto)', r.overnight],['Comision de conversie la depunere', r.conversie],['Dividende', r.dividende],['Alte taxe', r.alte]].filter(([,v])=>Number.isFinite(v) && Math.abs(v)>=.005).map(([k,v])=>`<span>${k}</span><span class="${cls(v)}">${S.privat?'•••':sg(v,2)} $</span>`).join('')}</div></details>`;
@@ -1251,7 +1258,7 @@ function extrasEtoro(foi){
   if (!depuneri.length) throw new Error('extrasul nu are depuneri în lei' + (fara.length ? ` (${fara.length} fără suma în lei)` : ''));
   const rezumat = { depusUSD: n('Deposits'), spread: n('Opening and Closing Spread'), inchise: n('Profit or Loss (Closed positions only)'), overnight: n('Overnight Fees'),
     conversie: n('Deposit/Withdrawal FX Conversion Fee'), dividende: (n('Dividends') || 0) + (n('Dividend CFD') || 0), alte: (n('SDRT Charge') || 0) + (n('Admin Fees') || 0) + (n('Withdrawal Fees') || 0) + (n('Copy Fee') || 0),
-    valoareUSD: n('Ending Unrealized Equity') };
+    valoareUSD: n('Ending Unrealized Equity'), realizatUSD: n('Ending Realized Equity') };
   return { depuneri: depuneri.sort((a, b) => a.data.localeCompare(b.data)), cashUSD: Number.isFinite(cash) ? cash : 0, pana, rezumat, faraLei: fara.length };
 }
 function alegeExtrasEtoro(){ const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; inp.onchange = () => incarcaExtrasEtoro(inp.files?.[0]); inp.click(); }
@@ -1265,7 +1272,7 @@ async function incarcaExtrasEtoro(f){
 }
 async function stergeExtrasEtoro(){ if (!V?.bilant?.etoro) return; delete V.bilant.etoro; await salveazaSeif(); toast('Extrasul eToro a fost șters de pe telefon.'); render(); }
 function titluRandament(r){
-  const t = r.estimat ? (r.an?'Randament 12 luni · estimat':`Randament ${r.et} · estimat`) : Number.isFinite(r.v) && !r.an ? `Randament ${r.et}` : 'Randament anual';
+  const t = r.real ? 'Randament real pe an' : r.estimat ? (r.an?'Randament 12 luni · estimat':`Randament ${r.et} · estimat`) : Number.isFinite(r.v) && !r.an ? `Randament ${r.et}` : 'Randament anual';
   return r.partial && r.cont!=='toate' ? `${t} · ${r.cont}` : t;
 }
 function comparatieContVWCE(){
@@ -3112,7 +3119,7 @@ function ecranePoveste(){
     sp = `<svg class="pov-sp" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"><path class="a" d="${d} L300 60 L0 60Z"/><path class="l" pathLength="1" d="${d}"/></svg><div class="pov-sp-l"><span>acum ${ist.length} zile</span><span>azi</span></div>`; }
   const t4 = [['Valoarea', S.privat?'•••':nf(VC.total,0)+' lei', ''],
     ['Câștig pe pozițiile deschise', pc!=null?sg(pc,1)+'%':'–', pnl!=null&&!S.privat?sg(pnl,0)+' lei':'', pc>=0?'pos':'neg'],
-    [titluRandament(rand).replace(/ · estimat$/,''), Number.isFinite(rand.v)?sg(rand.v,1)+'%':'–', '', rand.v>=0?'pos':'neg'],
+    [titluRandament(rand), Number.isFinite(rand.v)?sg(rand.v,1)+'%':'–', rand.estimat ? 'estimare' : '', rand.v>=0?'pos':'neg'],
     ['Poziții', String(VC.poz.length), nSem ? `${deS(nSem,'una cere','cer')} atenție` : 'toate pe plan', nSem?'warn':'']];
   e.push({ cls:'p-zi', eti: zr ? 'Raportul de dimineață · ' + zr : 'Ziua ta', titlu: naratiune(C, VC, zi),
     cifra: Number.isFinite(zi?.pct) ? `<span class="${zi.pct>=0?'pos':'neg'}">${sg(zi.pct,2)}%</span>` : '',
@@ -3509,7 +3516,7 @@ function vPlan(){
   <div class="sub" style="margin:12px 2px 0">${s<100?`Cu ${s} ${de(s)}lei, planul face o singură cumpărare: comisionul și fracțiunile de acțiune ar mânca din sume mai mici. `:''}Planul ține cont de ținte, plafoane, rezultatele trimestriale și acțiunile care au urcat prea repede. Nu presupune vânzări, deci nici impozit.</div>`;
   // v0.75: ritmul investițiilor (cercul celor 12 luni) stă aici; pe Acasă rămâne doar banda scurtă
   if (!ED) h += `<div class="plan-ritm">${ritmAcasa(true)}</div>`;
-  h += (ED || PROF_DESCHIS) ? prof : `<div class="sec"><h2>Profilul tău</h2></div><button class="card profr" data-c="${A('profDeschide')}"><span class="tx"><b class="num">${e.suma} lei pe lună · ${pr.orizontAni} ${de(pr.orizontAni)}${pr.orizontAni===1?'an':'ani'}</b><small class="num">${pr.tintaETF}% în ETF global · maxim ${pr.maxActiune}% pe acțiune · ${pr.maxTema}% pe sector</small></span><span class="profm">Modifică</span></button>${pr.orizontAni < 3 ? prof.slice(prof.indexOf('<div class="al err">')) : ''}`;
+  h += (ED || PROF_DESCHIS) ? prof : `<div class="sec"><h2>Profilul tău</h2></div><button class="card profr" data-c="${A('profDeschide')}"><span class="tx"><b class="num">${S.privat?'•••':e.suma} lei pe lună · ${pr.orizontAni} ${de(pr.orizontAni)}${pr.orizontAni===1?'an':'ani'}</b><small class="num">${pr.tintaETF}% în ETF global · maxim ${pr.maxActiune}% pe acțiune · ${pr.maxTema}% pe sector</small></span><span class="profm">Modifică</span></button>${pr.orizontAni < 3 ? prof.slice(prof.indexOf('<div class="al err">')) : ''}`;
   // Acțiunile tale: care pot primi bani noi
   h += portofoliuHTML(pr);
   // Idei noi: ETF-uri și acțiuni pentru diversificare, decizia e a ta
@@ -4397,7 +4404,9 @@ function corelatiiHTML(c){
 </div>`;
 }
 // v0.79: cu bilanțul complet (toate conturile), câștigul real stă primul; estimarea din serie rămâne dedesubt
-function randamentHTML(){ const bl = bilantBani(), h = randamentEstimatHTML(); return bl?.total && bl.toate ? bilantHTML() + h : h + bilantHTML(); }
+function randamentHTML(){ const bl = bilantBani();
+  if (bl?.total && bl.toate) return bilantHTML() + `<div class="card" style="margin-top:12px"><div class="sub">${inflatieDescriere()}</div><button class="link" style="margin-top:8px" data-c="${A('verificareFoaie')}">Verifică cifrele pe altă cale ›</button></div>`;
+  return randamentEstimatHTML() + bilantHTML(); }
 function randamentEstimatHTML(){
   const cont = S.cont || 'toate', r = randamentAfisat(cont);
   const t212 = cont==='toate' && r.estimat ? randamentAfisat('Trading 212') : null;
@@ -4526,11 +4535,14 @@ function gxHartaCere(tip, sd){
   const k = tip+'|'+sd.toFixed(2); GX.harti = GX.harti || new Map(); GX.hCoada = GX.hCoada || new Map(); if (GX.harti.has(k) || GX.hCoada.has(k)) return;
   const MW = 512, MH = 256, d = new Uint8ClampedArray(MW*MH*3), fb = GX.zg1 || (GX.zg1 = gxZgomot(17)), fb2 = GX.zg2 || (GX.zg2 = gxZgomot(43)), pam = tip==='pamant', cm = pam ? new Uint8Array(MW*MH) : null, kl = pam ? new Uint8Array(MW*MH) : null; let y = 0;
   GX.hCoada.set(k, () => { const t0 = performance.now();
-    for (; y<MH && performance.now()-t0 < 5; y++) { const la = (0.5 - (y+0.5)/MH)*Math.PI; for (let x=0; x<MW; x++) { const lo = ((x+0.5)/MW)*2*Math.PI - Math.PI, a = gxAlbedo(tip, fb, fb2, lo, la, sd), det = 0.92+0.16*fb2(lo*9+sd, la*9, 3), i = (y*MW+x)*3;
+    for (; y<MH && performance.now()-t0 < 4; y++) { const la = (0.5 - (y+0.5)/MH)*Math.PI; for (let x=0; x<MW; x++) { const lo = ((x+0.5)/MW)*2*Math.PI - Math.PI, a = gxAlbedo(tip, fb, fb2, lo, la, sd), det = 0.92+0.16*fb2(lo*9+sd, la*9, 3), i = (y*MW+x)*3;
       d[i] = a[0]*det; d[i+1] = a[1]*det; d[i+2] = a[2]*det;
       if (pam) { const hh = fb(lo*1.4+sd, la*1.4), nr = fb2(lo*2.2+3, la*2.6); if (hh > .56 && Math.abs(la) < 1.15 && fb2(lo*26+sd, la*26) > .62) cm[y*MW+x] = 255; kl[y*MW+x] = nr > .54 ? Math.min(255, (nr-.54)*5.5*255) : 0; } } }
     if (y >= MH) { GX.harti.set(k, { d, MW, MH, c: cm, k: kl }); GX.hCoada.delete(k); return true; } return false; });
-  if (!GX.hRuleaza) { GX.hRuleaza = true; const pas = () => { const [k0, f] = GX.hCoada.entries().next().value || []; if (!f) { GX.hRuleaza = false; return; } f(); setTimeout(pas, 0); }; setTimeout(pas, 0); }
+  // v0.80: felii de 4 ms cu o pauză de 8 ms între ele (atingerile și cadrele trec printre ele); cât derulezi, construirea așteaptă
+  if (!GX.hRuleaza) { GX.hRuleaza = true;
+    const pas = () => { if (performance.now() - (GX.derulat||0) < 250) { setTimeout(pas, 120); return; }
+      const [k0, f] = GX.hCoada.entries().next().value || []; if (!f) { GX.hRuleaza = false; return; } f(); setTimeout(pas, 8); }; setTimeout(pas, 0); }
 }
 // o planetă randată pixel cu pixel, cu lumina venind din unghiul „ung” (soarele)
 function gxSfera(tip, sd, r, ung, px1 = 2, faza = 0, inel = false){
@@ -4667,7 +4679,7 @@ function gxBgInit(cv){
     gl.useProgram(pr); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     const U = {}; ['uR','uT','uS','uPhi','uTilt','uPar','uDim','uMood'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
-    return { cv, q: GX.calit ?? .9, size(W, H, dpr){ const q = Math.min(dpr, 2) * this.q; cv.width = Math.max(2, Math.round(W*q)); cv.height = Math.max(2, Math.round(H*q)); },
+    return { cv, q: GX.calit ?? (GX_LIN ? .9 : .8), size(W, H, dpr){ const q = Math.min(dpr, GX_LIN ? 2 : 1.25) * this.q; cv.width = Math.max(2, Math.round(W*q)); cv.height = Math.max(2, Math.round(H*q)); },
       draw(t, phi, tilt, par, dim, mood, zoom){ gl.viewport(0, 0, cv.width, cv.height); gl.uniform2f(U.uR, cv.width, cv.height); gl.uniform1f(U.uT, t); gl.uniform1f(U.uS, zoom||2.05); gl.uniform1f(U.uPhi, phi); gl.uniform1f(U.uTilt, tilt);
         gl.uniform2f(U.uPar, par[0], par[1]); gl.uniform1f(U.uDim, dim); gl.uniform3f(U.uMood, mood[0], mood[1], mood[2]); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } };
   } catch (e) { return null; }
@@ -4738,7 +4750,7 @@ function galaxie(){
   let W=0, H=0, dpr=1;
   const rS = gxRng(90001), SPEC = ['#fff4e8','#fff4e8','#f8f7ff','#f8f7ff','#cad8ff','#9bb0ff','#ffd2a1','#ffd2a1','#ffad6e'], stele = Array.from({length:GX_LIN ? 220 : 170},()=>{ const m = Math.pow(rS(),3);
     return { x:rS(), y:rS(), r:.5+m*1.7, f:rS()*6.28, z:rS(), c:SPEC[(rS()*SPEC.length)|0], m }; });
-  const marime = () => { const r=cv.getBoundingClientRect(); dpr=Math.min(devicePixelRatio||1,3); W=r.width; H=r.height; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); GX.bg?.size(W, H, dpr); };
+  const marime = () => { const r=cv.getBoundingClientRect(); dpr=Math.min(devicePixelRatio||1, GX_LIN ? 3 : 2); /* v0.80: pe telefon cel mult 2× (la 3× sunt de 2,25 ori mai mulți pixeli de desenat la fiecare cadru, fără diferență vizibilă) */ W=r.width; H=r.height; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); GX.bg?.size(W, H, dpr); };
   marime(); GX.marime = marime; GX.bg = gxBgInit($('gxbg')); if (GX.bg) { GX.bg.size(W, H, dpr); $('gxbg').style.opacity = 1; } else if ($('gxbg')) $('gxbg').style.display = 'none';
   // planetele randate se păstrează (24 de unghiuri de lumină × mărime); pe cadru se randează noi doar cât încape în ~6 ms,
   // restul folosesc între timp cel mai apropiat unghi deja randat (nu se vede diferența, iar animația nu sacadează)
@@ -4753,10 +4765,13 @@ function galaxie(){
     if (!cv.isConnected || VIEW!=='analiza') { GX.on=false; return; }
     if (document.hidden || (GX.viz===false && !st.drag)) { GX.on=false; return; }
     const activ = st.drag || Math.abs(st.vy)>=0.0004 || st.met;
-    if (!activ && SHEET_ON()) { GX.raf = requestAnimationFrame(cadru); return; }
-    // se rotește tot timpul cât o vezi; după 20 s fără atingere coboară la 20 de cadre pe secundă (telefon: 32 / 20)
-    // v0.76: 60 de cadre pe secundă cât te uiți (30 după 20 s fără atingere), dacă telefonul ține pasul; altfel 34 ca înainte
-    if (!calm && !st.drag && now-(GX.ult||0) < (now-(GX.atins||0)>20000&&!activ ? 33 : GX.rapid === false ? 29 : 15)) { GX.raf = requestAnimationFrame(cadru); return; }
+    // v0.80: cât e deschisă o foaie sau derulezi pagina, galaxia stă (verifică din nou peste un sfert de secundă, fără să deseneze)
+    if (SHEET_ON() || (!st.drag && now - (GX.derulat||0) < 220)) { GX.ult = 0; GX.raf = 0; clearTimeout(GX.tAst); GX.tAst = setTimeout(() => { if (GX.on && cv.isConnected) GX.raf = requestAnimationFrame(cadru); }, 250); return; }
+    // v0.80: ritmul după cât de recent ai atins-o (telefon: 30 de cadre pe secundă, 20 după 8 s, 10 după 45 s; calculator: 60 / 30 / 15)
+    // și după cât ține pasul telefonul (măsurat pe timpul real dintre cadre, care include și placa video)
+    const liber = now-(GX.atins||0), tinta = (activ && liber < 8000 ? (GX_LIN ? 15 : 32) : liber < 8000 ? (GX_LIN ? 15 : 33) : liber < 45000 ? (GX_LIN ? 32 : 50) : (GX_LIN ? 66 : 100)) * (GX.lent || 1);
+    if (!calm && !st.drag && now-(GX.ult||0) < tinta) { GX.raf = requestAnimationFrame(cadru); return; }
+    if (GX.ult) { const real = now - GX.ult; GX.int = GX.int == null ? real/tinta : GX.int*.9 + real/tinta*.1; }
     const t0c = performance.now();
     const pas = Math.min((now-(GX.ult||now))/16.7, 3) || 1; GX.ult = now;
     const t = calm ? 0 : (now - st.t0)/1000;
@@ -4767,9 +4782,9 @@ function galaxie(){
     ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,cv.width,cv.height);
     ctx.setTransform(dpr,0,0,dpr,0,0); ctx.imageSmoothingQuality = 'high';
     const ax = calm ? 0 : Math.sin(st.yaw*.45)*W*.065, ay = calm ? 0 : (st.tilt-.58)*H*.22;
-    if (GX.bg) { const mh = cssv('--m2') || '#16c6b0', mc = mh.length===7 ? [parseInt(mh.slice(1,3),16)/255, parseInt(mh.slice(3,5),16)/255, parseInt(mh.slice(5,7),16)/255] : [.4,.6,.9];
+    if (GX.bg && (now - (GX.bgUlt||0) > (st.drag || activ ? 66 : 250) || !GX.bgUlt)) { GX.bgUlt = now; const mh = cssv('--m2') || '#16c6b0', mc = mh.length===7 ? [parseInt(mh.slice(1,3),16)/255, parseInt(mh.slice(3,5),16)/255, parseInt(mh.slice(5,7),16)/255] : [.4,.6,.9];
       GX.bg.draw(t, t*.02 + st.yaw*.15, .42 + .2*Math.min(1,Math.max(0,(st.tilt-.5)/.4)), [st.drag||calm ? 0 : Math.sin(st.yaw*.45)*.5, (st.tilt-.58)*.8], st.concentrare ? .55 : 1, mc, W/H < 1.25 ? 1.75 : 1.3); }
-    else { if (!disc) disc = GX.disc = gxDisc(); ctx.globalAlpha = st.concentrare ? .46 : .78;
+    else if (!GX.bg) { if (!disc) disc = GX.disc = gxDisc(); ctx.globalAlpha = st.concentrare ? .46 : .78;
     ctx.globalCompositeOperation = 'screen';
     ctx.drawImage(disc,-W*.09+ax*.28,-H*.08+ay*.3,W*1.18,H*1.16);
     ctx.globalCompositeOperation = 'source-over'; }
@@ -4777,7 +4792,7 @@ function galaxie(){
       const x=((s.x*W+ax*s.z+(calm?0:t*(.8+s.z*2.4)))%W+W)%W, y=s.y*H+ay*s.z, tw=.8+.2*Math.sin(t*(.5+s.z)+s.f);
       ctx.fillStyle=s.c; ctx.globalAlpha=(.3+s.z*.5)*tw*(.55+.45*s.m*1.6>1?1:.55+.45*s.m*1.6);
       ctx.beginPath(); ctx.arc(x,y,s.r*.62,0,6.283); ctx.fill();
-      if (s.m>.62) { const R=s.r*5, g=ctx.createRadialGradient(x,y,0,x,y,R); g.addColorStop(0,s.c); g.addColorStop(1,'#0000'); ctx.globalAlpha=.22*tw; ctx.fillStyle=g; ctx.fillRect(x-R,y-R,R*2,R*2);
+      if (s.m>.62) { const R=s.r*5; if (!s.halo) { const z=document.createElement('canvas'); z.width=z.height=32; const zc=z.getContext('2d'), g=zc.createRadialGradient(16,16,0,16,16,16); g.addColorStop(0,s.c); g.addColorStop(1,'#0000'); zc.fillStyle=g; zc.fillRect(0,0,32,32); s.halo=z; } ctx.globalAlpha=.22*tw; ctx.drawImage(s.halo,x-R,y-R,R*2,R*2);
         ctx.globalAlpha=.3*tw; ctx.fillStyle=s.c; ctx.fillRect(x-R*1.5,y-.3,R*3,.6); ctx.fillRect(x-.3,y-R*1.5,.6,R*3); }
     }
     ctx.globalAlpha=1;
@@ -4793,7 +4808,7 @@ function galaxie(){
     // sistemul se rotește rigid (toate planetele cu aceeași viteză): așezarea fără suprapuneri din gxDate rămâne valabilă
     const P_ = D.pl.map(x=>{ const f = x.th + st.yaw, a = x.o.R*S0, r = Math.max(4.5, x.rn*S0);
       return { ...x, R:x.o.R, f, r, q:{ x:cx+a*Math.cos(f), y:cy+a*Math.sin(f)*inc, z:Math.sin(f) } }; });
-    const buget = { pana: performance.now()+6, facute: 0 }; const ET = [];
+    const buget = { pana: performance.now()+(GX_LIN ? 6 : 3), facute: 0 }; const ET = [];
     const inel = (o, fata) => { for (let k=0;k<11;k++) { const f=1.3+k*0.09; if (f>1.84 && f<1.95) continue; const al=(0.3+0.35*Math.abs(Math.sin(k*1.7)))*(fata?1:0.8);
       ctx.beginPath(); ctx.ellipse(o.q.x,o.q.y,o.r*f,o.r*f*0.3,-0.22,fata?0:Math.PI,fata?Math.PI:6.283); ctx.strokeStyle=`rgba(${210+k*2},${190+k*2},${150+k*4},${al})`; ctx.lineWidth=o.r*0.09; ctx.stroke(); } };
     const sombraInel = (o, fata, ug) => { const { q, r } = o, ca = Math.cos(.22), sa = Math.sin(.22), sx = Math.cos(ug), sy = Math.sin(ug), px_ = sx*ca-sy*sa, py_ = (sx*sa+sy*ca)/.3, ang = Math.atan2(-py_, -px_);
@@ -4841,7 +4856,7 @@ function galaxie(){
     const etfW = D.etfP, rs = Math.max(6,gxRazaETF(etfW)*S0);
     ctx.globalCompositeOperation = 'lighter';
     { const R2 = rs*(5+0.2*Math.sin(t*1.2)), g=ctx.createRadialGradient(cx,cy,rs*0.7,cx,cy,R2); g.addColorStop(0,'rgba(255,238,200,.34)'); g.addColorStop(0.3,'rgba(255,214,150,.13)'); g.addColorStop(1,'rgba(255,190,110,0)'); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(cx,cy,R2,0,6.283); ctx.fill(); }
-    const NR=calm?24:48; for (let i=0;i<NR;i++) { const a0=i*6.2832/NR+t*.02, fl=.5+.5*Math.sin(t*(.6+(i%5)*.23)+i*1.7), len=rs*(1.05+.95*fl*(.5+.5*Math.sin(i*2.3))), w=.035+.02*((i*7)%3),
+    const NR=calm||!GX_LIN?24:48; for (let i=0;i<NR;i++) { const a0=i*6.2832/NR+t*.02, fl=.5+.5*Math.sin(t*(.6+(i%5)*.23)+i*1.7), len=rs*(1.05+.95*fl*(.5+.5*Math.sin(i*2.3))), w=.035+.02*((i*7)%3),
       x0=cx+Math.cos(a0)*rs*.9, y0=cy+Math.sin(a0)*rs*.9, x1=cx+Math.cos(a0)*(rs+len), y1=cy+Math.sin(a0)*(rs+len), nx=-Math.sin(a0)*rs*w, ny=Math.cos(a0)*rs*w, gr=ctx.createLinearGradient(x0,y0,x1,y1);
       gr.addColorStop(0,'rgba(255,230,180,.24)'); gr.addColorStop(1,'rgba(255,200,130,0)'); ctx.fillStyle=gr; ctx.beginPath(); ctx.moveTo(x0+nx,y0+ny); ctx.lineTo(x1,y1); ctx.lineTo(x0-nx,y0-ny); ctx.closePath(); ctx.fill(); }
     for (let k=0;k<3;k++) { const a0=t*.05+k*2.1, hg=rs*(.35+.3*Math.sin(t*.5+k*1.9)), sp=.22+.08*Math.sin(t*.4+k), ax_=cx+Math.cos(a0-sp)*rs*.97, ay_=cy+Math.sin(a0-sp)*rs*.97, bx=cx+Math.cos(a0+sp)*rs*.97, by=cy+Math.sin(a0+sp)*rs*.97, qx=cx+Math.cos(a0)*(rs+hg*1.8), qy=cy+Math.sin(a0)*(rs+hg*1.8);
@@ -4900,8 +4915,11 @@ function galaxie(){
     // sub 7 ms o urcă înapoi (până la rezoluția ecranului). Așa galaxia arată cât de bine poate telefonul, fără sacadări.
     { const dt = performance.now() - t0c; GX.med = GX.med == null ? dt : GX.med*.95 + dt*.05; GX.nc = (GX.nc||0)+1;
       if (GX.nc % 40 === 0 && GX.bg) { const q0 = GX.bg.q;
-        if (GX.med > 14 && GX.bg.q > .55) { GX.bg.q = Math.max(.55, GX.bg.q - .15); GX.rapid = false; }
-        else if (GX.med < 7 && GX.bg.q < 1) { GX.bg.q = Math.min(1, GX.bg.q + .1); GX.rapid = true; }
+        // v0.80: și ritmul real (GX.int = cât de des a reușit față de cât voia): peste 1,4 înseamnă că telefonul nu ține pasul
+        if ((GX.med > 12 || GX.int > 1.4) && GX.bg.q > .5) { GX.bg.q = Math.max(.5, GX.bg.q - .15); GX.rapid = false; }
+        else if ((GX.med > 12 || GX.int > 1.4) && GX.bg.q <= .5) { GX.lent = Math.min(2, (GX.lent||1) + .25); }
+        else if (GX.med < 6 && GX.int < 1.15 && GX.lent > 1) GX.lent = Math.max(1, GX.lent - .25);
+        else if (GX.med < 6 && GX.int < 1.15 && GX.bg.q < (GX_LIN ? 1 : .8)) { GX.bg.q = Math.min(GX_LIN ? 1 : .8, GX.bg.q + .1); GX.rapid = true; }
         if (GX.bg.q !== q0) { GX.calit = GX.bg.q; GX.bg.size(W, H, dpr); } } }
     if (!calm && !document.hidden) GX.raf = requestAnimationFrame(cadru); else GX.on=false;
   }
@@ -4911,6 +4929,8 @@ function galaxie(){
   cv.onpointercancel = () => { st.drag=null; st.vy=0; };
   GX.cadruF = cadru;
   GX.io?.disconnect(); GX.viz = true; GX.atins = performance.now(); GX.ult = 0;
+  // v0.80: derularea paginii oprește desenul cât durează (galaxia nu concurează cu degetul)
+  if (!GX.ascDer) { GX.ascDer = true; addEventListener('scroll', () => { GX.derulat = performance.now(); }, { passive: true }); }
   GX.io = new IntersectionObserver(([e])=>{ GX.viz = e.isIntersecting; if (GX.viz && !GX.on && cv.isConnected && VIEW==='analiza' && !document.hidden) { GX.on=true; GX.ult=0; GX.atins=performance.now(); GX.raf=requestAnimationFrame(cadru); } });
   GX.io.observe(cv);
   gxInfo();

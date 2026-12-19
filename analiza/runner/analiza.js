@@ -5,7 +5,7 @@
 import { VERSION, PROFIL, MISCARE_ZI, OCAZII, IMPOZIT, PAZA, TER, COMISION_FX, ACTIUNI_CATALOG, ETF_CATALOG } from './config.js';
 import { referintaZi, costInLei, valoareEtoro, verificariBunSimt, sentimentPiata, verdictCumparare, noteazaJurnal, evalueazaJurnal, rezumatJurnal, simboluriJurnalDeUrmarit, ziConfirmataJurnal, indicators, serie, construiesteSnapshot, schimbari, canon, ETICHETE, fmt, dataRo, ziBucuresti, de, oportunitateIntraday, derivaProfil, xirr, aceleasiDepuneri, evolutieConturi, luniDividende, scorIdee, themeOf, monedaOf, raportAnual, ocaziiPlan, ziRezumat, bazaMiscare, bugetVerificat, planLunar, planExact, sintezaMiscare, luniRitm, istoricRitmInvestitii } from './engine.js';
 import { t212Positions, t212Sumar, etoroPositions, etoroResolve, etoroCandles, fhFundamentale, fhRezultate, paralel,
-  bnrAzi, bnrAn, cursLa, cursCumparare, inflatieEurostat, t212Realizat, etoroRealizat, t212Executii, t212Dividende, t212Tranzactii, fluxDinTranzactie, etoroSigle, t212Instrumente, etoroDrepturi } from './sources.js';
+  bnrAzi, bnrAn, cursLa, cursCumparare, inflatieEurostat, t212Realizat, etoroRealizat, t212Executii, t212Dividende, t212Tranzactii, fluxDinTranzactie, etoroSigle, motiveSigle, t212Instrumente, etoroDrepturi } from './sources.js';
 import { pazaRetea, activitateNoua, alarmeActivitate, scrieEtoro, scopuriScriere } from './paza.js';
 import { notificaOdata, trimite, configPush } from './notificari.js';
 import { vapidChei } from './webpush.js';
@@ -153,10 +153,14 @@ async function ruleazaZi(env, KV, paza) {
     // siglele: o singură dată pe simbol, păstrate în cache
     if (env.ETORO_USER_KEY) {
       // v2: imagini la rezoluție mai mare; cele negăsite se mai încearcă o dată pe săptămână
-      const sigle = J(await KV.get('sigle2'), {}), lipsa = simboluri.filter(s => market[s].etoroId && (!sigle[s] || (!sigle[s].d && Date.now() - sigle[s].t > 7 * 864e5)));
+      // v0.52: cele negăsite până acum se mai încearcă o dată imediat (citirea nouă recunoaște mai multe imagini); motivul rămâne
+      // pentru Setări → Verifică tot, la pozițiile tale
+      const sigle = J(await KV.get('sigle2'), {}); if (!(await KV.get('sigleV52'))) { for (const s of Object.keys(sigle)) if (!sigle[s]?.d) delete sigle[s]; await KV.put('sigleV52', '1'); }
+      const lipsa = simboluri.filter(s => market[s].etoroId && (!sigle[s] || (!sigle[s].d && Date.now() - sigle[s].t > 7 * 864e5)));
       if (lipsa.length) try {
         const noi = await etoroSigle(env, lipsa.map(s => market[s].etoroId));
-        for (const s of lipsa) sigle[s] = { d: noi[market[s].etoroId] || null, t: Date.now() };
+        for (const s of lipsa) { sigle[s] = { d: noi[market[s].etoroId] || null, t: Date.now() };
+          if (!sigle[s].d && detinute.includes(s)) tacut(`sigla ${s}`, motiveSigle[market[s].etoroId] || 'eToro nu are imagine pentru instrument'); }
         await KV.put('sigle2', JSON.stringify(sigle));
       } catch (e) { tacut('siglele eToro', e); }
       for (const s of simboluri) if (sigle[s]?.d) market[s].logo = sigle[s].d;

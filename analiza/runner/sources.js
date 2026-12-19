@@ -157,10 +157,24 @@ function imaginiDin(o, out = []) {
   if (!o || typeof o !== 'object') return out;
   if (Array.isArray(o)) { o.forEach(x => imaginiDin(x, out)); return out; }
   const u = pick(o, 'uri', 'url');
-  if (typeof u === 'string' && /^https:\/\//.test(u) && /\.(png|jpe?g|svg|webp)(\?|$)/i.test(u)) out.push({ u, w: +pick(o, 'width') || 0 });
+  // v0.52: și adresele fără extensie, dacă intrarea are mărime (unele sigle eToro vin așa); tipul se află din conținut
+  if (typeof u === 'string' && /^https:\/\//.test(u) && (/\.(png|jpe?g|svg|webp|gif)(\?|$)/i.test(u) || +pick(o, 'width') > 0)) out.push({ u, w: +pick(o, 'width') || 0 });
   for (const v of Object.values(o)) if (v && typeof v === 'object') imaginiDin(v, out);
   return out;
 }
+// v0.52: tipul imaginii după primii octeți, nu după antetul serverului (unele sigle vin ca „application/octet-stream” și erau sărite)
+export function tipImagine(b) {
+  if (!b || b.length < 12) return null;
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) return 'image/png';
+  if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'image/jpeg';
+  if (b.slice(0, 4).toString('latin1') === 'GIF8') return 'image/gif';
+  if (b.slice(0, 4).toString('latin1') === 'RIFF' && b.slice(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  const t = b.slice(0, 400).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+  if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(t)) return 'image/svg+xml';
+  return null;
+}
+export const motiveSigle = {};
+const motive = motiveSigle;
 export async function etoroSigle(env, ids) {
   if (!ids.length) return {};
   const j = await getJSON(`${ETB}/market-data/instruments?instrumentIds=${ids.join(',')}`, etH(env));
@@ -168,14 +182,19 @@ export async function etoroSigle(env, ids) {
   for (const x of arr) {
     const id = pick(x, 'instrumentId', 'instrumentID'), im = imaginiDin(x);
     if (!im.length) continue;
-    // cea mai mică imagine de cel puțin 150 px (clară pe ecranele cu densitate 3x), altfel cea mai mare
-    const ales = im.filter(i => i.w >= 150 && i.w <= 400).sort((a, b) => a.w - b.w)[0] || im.sort((a, b) => b.w - a.w)[0];
-    try {
-      const r = await fetch(ales.u); if (!r.ok) continue;
-      const tip = r.headers.get('content-type') || (/\.svg/i.test(ales.u) ? 'image/svg+xml' : 'image/png'), buf = Buffer.from(await r.arrayBuffer());
-      if (buf.length > 90000 || !/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(tip.split(';')[0].trim())) continue;
-      out[id] = `data:${tip.split(';')[0]};base64,${buf.toString('base64')}`;
-    } catch { /* fără siglă: aplicația arată inițialele */ }
+    // întâi cele între 150 și 400 px (clare pe ecranele cu densitate 3x), de la mică la mare, apoi restul, de la mare la mică.
+    // v0.52: dacă una nu merge (prea mare, tip greșit în antet, eroare), se încearcă următoarea, cel mult 4
+    const ord = [...im.filter(i => i.w >= 150 && i.w <= 400).sort((a, b) => a.w - b.w), ...im.filter(i => !(i.w >= 150 && i.w <= 400)).sort((a, b) => b.w - a.w)]
+      .filter((x, k, a) => a.findIndex(y => y.u === x.u) === k).slice(0, 4);
+    for (const ales of ord) {
+      try {
+        const r = await fetch(ales.u); if (!r.ok) { motive[id] = `HTTP ${r.status}`; continue; }
+        const buf = Buffer.from(await r.arrayBuffer()), tip = tipImagine(buf);
+        if (!tip) { motive[id] = `nu e o imagine (${(r.headers.get('content-type') || 'fără tip').split(';')[0]})`; continue; }
+        if (buf.length > 90000) { motive[id] = `prea mare (${Math.round(buf.length / 1024)} kB)`; continue; }
+        out[id] = `data:${tip};base64,${buf.toString('base64')}`; delete motive[id]; break;
+      } catch (e) { motive[id] = e.message; }
+    }
   }
   return out;
 }

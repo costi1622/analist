@@ -10,7 +10,7 @@ import { telefonValid, contFirebase, trimiteFcm } from './fcm.js';
 const J = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
 
 // Tipul fiecărei notificări (după prefixul cheii), pentru filtrele din aplicație. Securitatea și testul nu se pot opri.
-export const TIP = { opor: 'ocazii', ocazie: 'ocazii', alerta: 'alerte', miscare: 'miscari', portofoliu: 'miscari', prot: 'miscari',
+export const TIP = { opor: 'ocazii', scadere: 'ocazii', ocazie: 'ocazii', alerta: 'alerte', miscare: 'miscari', portofoliu: 'miscari', prot: 'miscari',
   sch: 'semnale', plan: 'plan', rez: 'rezultate', rezumat: 'rezumat', raport: 'raport', esec: 'sistem', paza: 'sistem', alarma: 'securitate', activ: 'securitate', test: 'sistem', bunsimt: 'sistem' };
 export const TIPURI = ['ocazii', 'alerte', 'miscari', 'semnale', 'plan', 'rezultate', 'rezumat', 'raport'];
 const MEREU = ['securitate', 'sistem'];
@@ -18,7 +18,7 @@ const MEREU = ['securitate', 'sistem'];
 // În modul discret, textul spune doar tipul evenimentului. Simbolul și sumele rămân în aplicație.
 const DISCRET = {
   sch: ['Analist: semnal nou', '#azi'], plan: ['Analist: planul lunii e gata', '#plan'], rez: ['Analist: rezultate trimestriale în curând', '#azi'],
-  opor: ['Analist: oportunitate azi', '#azi'], ocazie: ['Analist: moment bun pentru planul lunii', '#plan'], miscare: ['Analist: mișcare mare azi', '#azi'],
+  opor: ['Analist: oportunitate azi', '#azi'], scadere: ['Analist: piața a scăzut mult', '#azi'], ocazie: ['Analist: moment bun pentru planul lunii', '#plan'], miscare: ['Analist: mișcare mare azi', '#azi'],
   portofoliu: ['Analist: portofoliul se mișcă mult azi', '#azi'], prot: ['Analist: o acțiune a coborât sub nivelul de alertă', '#azi'],
   rezumat: ['Analist: rezumatul zilei', '#azi'], raport: ['Analist: raportul de dimineață e gata', '#raport'],
   esec: ['Analist: analiza n-a rulat azi', '#setari'], paza: ['Analist: date de verificat', '#azi'], alerta: ['Analist: o alertă de preț s-a atins', '#azi'],

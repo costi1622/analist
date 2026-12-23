@@ -1,6 +1,6 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență: vezi LICENSE.
 // Configurarea analistului. Tot ce e „părere” stă aici, nu în cod.
-export const VERSION = '0.52.0';
+export const VERSION = '0.53.0';
 
 // ---------- Profilul tău ----------
 // Strategie „nucleu + sateliți”: nucleul e ETF-ul global, sateliții sunt acțiunile alese de tine.
@@ -32,6 +32,15 @@ export const TREPTE_ORIZONT = [
 // Scenarii pentru proiecția la orizont: randament anual mediu, în lei, înainte de inflație.
 // Istoric, un portofoliu global de acțiuni a avut ~6–8% pe an pe perioade de 10+ ani, cu ani mult mai buni și mult mai răi.
 export const SCENARII = { prudent: 3, mediu: 6, bun: 9 };
+
+// v0.82: planul de pensie. Ipoteze, nu promisiuni: randamentul anual mediu în lei (jos / mediu / sus), inflația medie pe termen
+// lung și cât scoți pe an din capital la pensie (regula de 4%, din istoricul american; orientativă, nu o garanție).
+export const PENSIE = { tinta: 3000, crestere: 3, inflatie: 3, retragere: 4, rate: { jos: 4, mediu: 6, sus: 8 } };
+// v0.82: indicele cu care te compari (reperul) și fondul de bază al portofoliului se aleg din aplicație, din lista asta.
+export const FONDURI_LARGI = ['VWCE', 'EUNL', 'XDWD', 'SXR8'];
+// v0.82: pragurile de scădere a pieței (%, față de maxim) la care ești anunțat. Se anunță o dată pe prag; se resetează când
+// prețul revine la cel mult 5% sub maxim.
+export const SCADERE = { praguri: [10, 20, 30], reset: 5 };
 
 // Ținte proprii pe acțiune (% din portofoliu). Ce nu e aici primește o parte egală din sateliți.
 // Exemplu: export const TINTE = { NVDA: 6, GOOGL: 6 };

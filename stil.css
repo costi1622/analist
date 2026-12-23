@@ -2523,3 +2523,22 @@ html.fx-redus .sk75 .skb i{animation:none}
 /* două cifre sub valoare: două coloane egale la orice lățime (regula de desktop avea trei, iar a treia rămânea goală) */
 #v .cel-home .erou .kpi3:has(>:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))!important}
 .rb-c.nec i{background:linear-gradient(180deg,#b9a8ff,color-mix(in srgb,#b9a8ff 35%,#1a2135))}
+
+/* v0.82: Pensia mea, Ce fac luna asta, nota analistului */
+.pens82{display:block;width:100%;text-align:left;font:inherit;color:inherit}
+button.pens82{cursor:pointer}
+.pens82>span{display:block}.pens82>.row{display:flex}
+.pens82 h2,.pens82 .t,.luna82 h2{font:500 var(--t5)/1.2 var(--display);letter-spacing:-.025em;margin:0 0 8px}
+.pens82 .hero{font-size:var(--t5);margin:4px 0 8px}
+.pens82 .hero small{margin-left:6px}
+.pens82 .pbar{height:8px;border-radius:8px;background:color-mix(in srgb,var(--ink) 12%,transparent);overflow:hidden;margin:0 0 8px}
+.pens82 .pbar i{display:block;height:100%;min-width:4px;border-radius:8px;background:var(--acc)}
+.pens82 .pmai{margin-top:8px;color:var(--ink2);font-weight:600}
+.pens82 .kv{margin:12px 0}.pens82 .acts{display:flex;gap:8px;flex-wrap:wrap}.pens82 .acts .btn{margin:0;width:auto}
+.luna82r{display:grid;gap:12px;margin-top:12px}
+.luna82r>div{display:flex;gap:12px;align-items:flex-start}
+.luna82r .tic{color:var(--k);flex:none}
+.luna82r p{margin:0;color:var(--ink2);font-size:var(--t2);line-height:1.5}
+.luna82r .l82{color:var(--ink)}
+.nota82{border-inline-start:3px solid var(--k)}
+.nota82 h3{margin:4px 0}.nota82 p{margin:0;line-height:1.55}

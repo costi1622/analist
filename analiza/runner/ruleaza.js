@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ruleaza, pushInfo } from './analiza.js';
-import { avertizariPortofoliu, curataTinteProprii } from './engine.js';
+import { avertizariPortofoliu, curataTinteProprii, curataPensie } from './engine.js';
 import { aplicaPush, trimite } from './notificari.js';
 import { pazaRetea } from './paza.js';
 import { cheieDate, cripteaza, decripteaza, PEM_OK } from './seif.js';
@@ -93,13 +93,14 @@ if (env.PROFIL_NOU) {
     if (!(Number.isInteger(p.anTinta) && p.anTinta > an && p.anTinta <= an + 50 && Number.isFinite(p.suma) && p.suma >= 10 && p.suma <= 100000)) throw new Error('valori în afara limitelor');
     const alerte = (Array.isArray(p.alerte) ? p.alerte : []).filter(a => a && /^[A-Z0-9.]{1,12}$/.test(a.s) && ['sub', 'peste'].includes(a.d) && Number.isFinite(a.p) && a.p > 0 && a.p < 1e7).slice(0, 30)
       .map(a => ({ s: a.s, d: a.d, p: +a.p }));
-    const { ETF_CATALOG, ACTIUNI_CATALOG } = await import('./config.js');
+    const { ETF_CATALOG, ACTIUNI_CATALOG, FONDURI_LARGI } = await import('./config.js');
     const tintaETF = Number.isInteger(p.tintaETF) && p.tintaETF >= 0 && p.tintaETF <= 100 ? p.tintaETF : null;
     const alese = (Array.isArray(p.alese) ? p.alese : []).filter(k => ETF_CATALOG[k] || ACTIUNI_CATALOG[k]).slice(0, 10);
     const impartire = p.impartire === 'tinte' ? 'tinte' : 'echilibrat';
     let vechi; try { if (p.tinteProprii == null && cache.profil) vechi = JSON.parse(cache.profil); } catch {}
-    const tinteProprii = p.tinteProprii ?? vechi?.tinteProprii;
+    const tinteProprii = p.tinteProprii ?? vechi?.tinteProprii, pensie = curataPensie(p.pensie);
     cache.profil = JSON.stringify({ anTinta: p.anTinta, suma: Math.round(p.suma), alerte, ...(tintaETF != null ? { tintaETF } : {}), alese, impartire,
+      ...(FONDURI_LARGI.includes(p.reper) ? { reper: p.reper } : {}), ...(FONDURI_LARGI.includes(p.etfBaza) ? { etfBaza: p.etfBaza } : {}), ...(pensie ? { pensie } : {}),
       ...(tinteProprii !== undefined ? { tinteProprii: curataTinteProprii(tinteProprii) } : {}) });
     if (confirmareProfil) {
       confirmareProfil.ok = true;

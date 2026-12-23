@@ -1,7 +1,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență: vezi LICENSE.
 // Motorul analistului: funcții pure, fără rețea. Testabil în node.
 // Orientare: investitor pe termen lung (nucleu ETF + sateliți), care reechilibrează din depuneri.
-import { THEMES, ALIASES, ETFS, RISK, PROFIL, TINTE, PROTECTIE, MONEDA_SUFIX, COMISION_FX, ORAR, TREPTE_ORIZONT, SCENARII, ETF_CATALOG, ACTIUNI_CATALOG, IMPOZIT, CASS, RETINERE_DIV, MSCI_WORLD } from './config.js';
+import { THEMES, ALIASES, ETFS, RISK, PROFIL, TINTE, PROTECTIE, MONEDA_SUFIX, COMISION_FX, ORAR, TREPTE_ORIZONT, SCENARII, ETF_CATALOG, ACTIUNI_CATALOG, IMPOZIT, CASS, RETINERE_DIV, MSCI_WORLD, PENSIE, FONDURI_LARGI, SCADERE } from './config.js';
 export { MSCI_WORLD, CASS, IMPOZIT };
 
 // ---------- Indicatori ----------
@@ -117,6 +117,12 @@ export function curataTinteProprii(tinte) {
     .filter(([symbol, pct]) => /^[A-Z0-9][A-Z0-9._-]{0,31}$/.test(symbol) && Number.isFinite(pct) && pct >= 0 && pct <= 100)
     .map(([symbol, pct]) => [symbol, Math.round(pct * 10) / 10]));
 }
+export const curataFond = k => FONDURI_LARGI.includes(k) ? k : 'VWCE';
+// null = planul de pensie nu e pornit încă din aplicație
+export function curataPensie(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p) || !Number.isFinite(+p.tinta) || !(+p.tinta > 0)) return null;
+  return { tinta: intreg(p.tinta, 100, 100000, PENSIE.tinta), crestere: intreg(p.crestere ?? PENSIE.crestere, 0, 20, PENSIE.crestere) };
+}
 export function derivaProfil(u = {}, azi = new Date().toISOString().slice(0, 10)) {
   const an = +azi.slice(0, 4);
   const anTinta = intreg(u.anTinta, an + 1, an + 50, an + PROFIL.orizontAni);
@@ -125,9 +131,12 @@ export function derivaProfil(u = {}, azi = new Date().toISOString().slice(0, 10)
   const unaSingura = suma < 2 * PROFIL.transaMinima;
   const proprie = Number.isFinite(+u.tintaETF) && u.tintaETF !== null && u.tintaETF !== '' ? intreg(u.tintaETF, 0, 100, t.etf) : null;
   const alese = (Array.isArray(u.alese) ? u.alese : []).filter(k => ETF_CATALOG[k] || ACTIUNI_CATALOG[k]);
+  // v0.82: reperul de comparație și fondul de bază, alese de tine; fără alegere, VWCE. Un fond de bază ales intră singur în plan.
+  const reper = curataFond(u.reper), etfBaza = curataFond(u.etfBaza);
+  if (FONDURI_LARGI.includes(u.etfBaza) && !alese.includes(etfBaza)) alese.push(etfBaza);
   // În modul echilibrat, numărul de poziții depinde de bugetul rămas după partea de ETF și de tranșa minimă.
   const impartire = u.impartire === 'tinte' ? 'tinte' : 'echilibrat';
-  return { ...PROFIL, orizontAni: h, anTinta, treapta: t.nume, impartire,
+  return { ...PROFIL, orizontAni: h, anTinta, treapta: t.nume, impartire, reper, etfBaza, pensie: curataPensie(u.pensie),
     contributieTipica: suma, contributieMin: suma, contributieMax: suma,
     tintaETF: proprie ?? t.etf, tintaETFRecomandat: t.etf, tintaETFProprie: proprie != null, alese,
     tinteProprii: curataTinteProprii(u.tinteProprii ?? TINTE),
@@ -140,6 +149,42 @@ export function proiectie(total, suma, ani, rataAn) {
   const contributii = suma * n;
   const fv = total * (1 + crestere) + (luna ? suma * crestere / Math.expm1(luna) : contributii);
   return { valoare: fv, depus: total + contributii, contributii };
+}
+// v0.82: planul de pensie. total = ce ai azi; suma = lei pe lună în primul an; crestere = cu cât crești suma în fiecare an (%);
+// tinta = venitul lunar dorit, în banii de azi. Rezultatele sunt în banii de azi (împărțite la inflația presupusă).
+function capitalPensie(total, suma, ani, rata, crestere) {
+  const m = Math.expm1(Math.log1p(rata / 100) / 12); let v = total, s = suma;
+  for (let a = 0; a < ani; a++) { for (let k = 0; k < 12; k++) v = (v + s) * (1 + m); s *= 1 + crestere / 100; }
+  return v;
+}
+export function planPensie({ total, suma, ani, rata = PENSIE.rate.mediu, crestere = PENSIE.crestere, tinta = PENSIE.tinta, inflatie = PENSIE.inflatie, retragere = PENSIE.retragere }) {
+  if (![total, suma, ani, rata, crestere, tinta].every(Number.isFinite) || total < 0 || suma < 0 || ani < 1 || !(tinta > 0)) return null;
+  const inf = n => (1 + inflatie / 100) ** n, venitLa = (s, n, g) => capitalPensie(total, s, n, rata, g) / inf(n) * retragere / 100 / 12;
+  const capital = capitalPensie(total, suma, ani, rata, crestere) / inf(ani), venit = capital * retragere / 1200, capitalTinta = tinta * 1200 / retragere;
+  // capitalul crește liniar cu suma lunară, deci suma necesară iese direct
+  const doarAcum = capitalPensie(total, 0, ani, rata, crestere), unLeu = capitalPensie(0, 1, ani, rata, crestere);
+  const sumaNecesara = Math.max(0, (capitalTinta * inf(ani) - doarAcum) / unLeu);
+  let crestereNecesara = null;
+  if (venit >= tinta) crestereNecesara = crestere;
+  else if (suma > 0 && venitLa(suma, ani, 20) >= tinta) { let lo = crestere, hi = 20; for (let i = 0; i < 50; i++) { const x = (lo + hi) / 2; if (venitLa(suma, ani, x) < tinta) lo = x; else hi = x; } crestereNecesara = hi; }
+  let aniNecesari = null; for (let n = 1; n <= 60; n++) if (venitLa(suma, n, crestere) >= tinta) { aniNecesari = n; break; }
+  return { venit, capital, capitalTinta, pct: venit / tinta * 100, sumaNecesara, crestereNecesara, aniNecesari };
+}
+// v0.82: cât a scăzut piața (reperul) față de maxim. stare = ce s-a anunțat deja. Un salt de peste 25% de la o analiză la alta e
+// tratat ca eroare de preț până îl confirmă și analiza următoare.
+export function scaderePiata(ind, stare = null, azi, reper = 'VWCE') {
+  if (!(ind?.pret > 0) || !Number.isFinite(ind.deLaMaxim)) return { stare, alerta: null, info: null };
+  const st = stare?.reper === reper ? { ...stare } : { reper, max: 0, nivel: 0, start: null };
+  if (st.pret > 0 && ind.pret / st.pret < .75 && (!st.suspect || st.suspect === (ind.data || azi))) return { stare: { ...st, suspect: ind.data || azi }, alerta: null, info: null };
+  delete st.suspect;
+  const maxAn = ind.pret / (1 + ind.deLaMaxim / 100);
+  // cât ține o scădere, maximul dinaintea ei rămâne reper (maximul „pe un an” ar coborî singur după 12 luni)
+  st.max = st.nivel > 0 ? Math.max(st.max, maxAn) : maxAn; st.pret = ind.pret;
+  const jos = Math.max(0, (1 - ind.pret / st.max) * 100), nivel = SCADERE.praguri.filter(p => jos + 1e-6 >= p).at(-1) || 0;
+  let alerta = null;
+  if (nivel > (st.nivel || 0)) { if (!st.nivel) st.start = azi; st.nivel = nivel; alerta = nivel; }
+  else if (st.nivel && jos <= SCADERE.reset) { st.nivel = 0; st.start = null; st.max = maxAn; }
+  return { stare: st, alerta, info: { reper, jos: +jos.toFixed(1), nivel: st.nivel || 0, start: st.start, data: ind.data || azi } };
 }
 export function scenarii(total, suma, ani) {
   return Object.fromEntries(Object.entries(SCENARII).map(([k, r]) => [k, { rata: r, ...proiectie(total, suma, ani, r) }]));
@@ -164,7 +209,7 @@ export function xirr(flows) {
 // Ponderile de azi aplicate randamentelor din ultimul an, aliniate pe date (bursele au sărbători diferite;
 // o zi fără preț păstrează prețul anterior). vol = volatilitate anualizată, dd = cea mai mare scădere,
 // luna = pierderea lunară depășită doar în ~5% din luni (aproximare normală).
-export function riscIstoric(pozitii, n = 252, {numaiLei=false} = {}) {
+export function riscIstoric(pozitii, n = 252, {numaiLei=false, reper='VWCE'} = {}) {
   const poz = pozitii.filter(p => p.serie?.c?.length > 40 && p.serie.d?.length === p.serie.c.length && p.pondere > 0
     && (!numaiLei || p.moneda === 'RON' || p.serie.fx?.length === p.serie.c.length && p.serie.fx.every(x=>Number.isFinite(x) && x>0)));
   if (!poz.length) return null;
@@ -181,7 +226,7 @@ export function riscIstoric(pozitii, n = 252, {numaiLei=false} = {}) {
   const sd = a => { const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)); };
   let v = 1, mx = 1, dd = 0; for (const r of R) { v *= 1 + r; mx = Math.max(mx, v); dd = Math.min(dd, v / mx - 1); }
   const volP = {}; poz.forEach((p, k) => { const c = preturi[k].filter(Boolean); if (c.length > 30) volP[p.symbol] = sd(c.slice(1).map((x, i) => x / c[i] - 1)) * Math.sqrt(252) * 100; });
-  return { vol: sd(R) * Math.sqrt(252) * 100, volE: volP.VWCE ?? null, dd: dd * 100, luna: 1.65 * sd(R) * Math.sqrt(21) * 100, zile: R.length, volP, acoperire:W };
+  return { vol: sd(R) * Math.sqrt(252) * 100, volE: volP[reper] ?? null, dd: dd * 100, luna: 1.65 * sd(R) * Math.sqrt(21) * 100, zile: R.length, volP, acoperire:W };
 }
 
 // ---------- Tu față de VWCE, cu exact aceleași depuneri ----------
@@ -240,7 +285,7 @@ export function scorIdee(c, ref = {}) {
     i.pret > i.sma200 ? (i.sma50 > i.sma200 ? 'Trend lung în sus (peste media de 200 de zile, iar media de 50 e peste ea)' : 'Peste media de 200 de zile, dar media de 50 e încă sub ea') : 'Sub media de 200 de zile: trendul lung e în jos');
   // în lei când există (aceeași monedă pentru amândouă), altfel în moneda fiecăreia
   const lei = i.r1aLei != null && ref.r1aLei != null, r1 = lei ? i.r1aLei : i.r1a, rv = lei ? ref.r1aLei : ref.r1a;
-  if (r1 != null && rv != null) { const d = r1 - rv; add(d >= 10 ? 15 : d >= 0 ? 10 : d >= -10 ? 5 : 0, 15, `Pe un an${lei ? ', în lei' : ''}: ${fmt(r1)}%, față de ${fmt(rv)}% pentru VWCE`); }
+  if (r1 != null && rv != null) { const d = r1 - rv; add(d >= 10 ? 15 : d >= 0 ? 10 : d >= -10 ? 5 : 0, 15, `Pe un an${lei ? ', în lei' : ''}: ${fmt(r1)}%, față de ${fmt(rv)}% pentru ${ref.s || 'VWCE'}`); }
   if (f.marja != null || f.roe != null) {
     const m = f.marja == null ? null : f.marja >= 15 ? 10 : f.marja >= 8 ? 6 : f.marja > 0 ? 3 : 0, e = f.roe == null ? null : f.roe >= 15 ? 10 : f.roe >= 8 ? 6 : f.roe > 0 ? 3 : 0;
     add((m ?? 0) + (e ?? 0), (m != null ? 10 : 0) + (e != null ? 10 : 0), [f.marja != null && `marja netă ${fmt(f.marja)}%`, f.roe != null && `rentabilitatea capitalului ${fmt(f.roe)}%`].filter(Boolean).join(', ').replace(/^./, x => x.toUpperCase()));
@@ -273,15 +318,15 @@ export function sumaStart({ scor, vol, incomplet, etf }, suma, minim = 50, plafo
 // cand: { simbol: { ind } } din analiză (pentru scor și pentru cât de agitat e prețul).
 export function recomandaETF(pozitii, teme, profil, decizii = {}, cand = {}, ref = {}) {
   const are = new Set(pozitii.filter(p => !p.virtual).map(p => p.symbol)), w = Object.fromEntries(pozitii.map(p => [p.symbol, p.pondere || 0]));
-  const nucleu = [...are].some(k => ETF_CATALOG[k]?.rol === 'nucleu');
+  const nucleu = [...are].some(k => ETF_CATALOG[k]?.rol === 'nucleu'), baza = profil.etfBaza || 'VWCE';
   const out = [];
   for (const [k, e] of Object.entries(ETF_CATALOG)) {
-    if (are.has(k) || decizii[k] || k === 'EUNL' || k === 'XDWD' || (k === 'VWCE' && nucleu)) continue;
+    if (are.has(k) || decizii[k] || (e.rol === 'nucleu' && k !== baza) || (k === baza && nucleu)) continue;
     if (cand[k]?.t212 === false) continue; // nu se găsește la Trading 212: nu are rost să-l propun
     const comune = (e.detine || []).filter(s => are.has(s)), pc = comune.reduce((a, s) => a + w[s], 0);
     const temaP = e.tema ? (teme[e.tema] || 0) : 0, pestePlafon = ['tematic', 'sector'].includes(e.rol) && temaP > profil.maxTema;
     let tip = null, scor = 0, motiv = '';
-    if (k === 'VWCE') { tip = 'completeaza'; scor = 100; motiv = 'ETF-ul de bază recomandat pentru orice orizont lung: toată lumea, într-un singur ETF.'; }
+    if (k === baza) { tip = 'completeaza'; scor = 100; motiv = k === 'VWCE' ? 'ETF-ul de bază recomandat pentru orice orizont lung: toată lumea, într-un singur ETF.' : `Fondul de bază ales de tine: ${e.indice}, ${e.companii} de companii.`; }
     else if (e.rol === 'tematic' && comune.length >= 1) {
       tip = 'similar'; scor = 40 + pc;
       motiv = `Ai deja ${listaRo(comune)} (${fmt(pc)}% din portofoliu). ${e.nume} pune aceeași idee în ${e.companii} de companii: dacă una are o problemă, te lovește mult mai puțin.`;
@@ -413,7 +458,10 @@ export function tinte(list, profil = PROFIL, proprii = profil.tinteProprii ?? TI
   const out = {};
   const obl = etf.filter(g => ETF_CATALOG[g.symbol]?.rol === 'obligatiuni'), nuc = etf.filter(g => !obl.includes(g));
   const tObl = obl.length ? (nuc.length ? tintaObligatiuni(profil) : profil.tintaETF) : 0;
-  nuc.forEach(g => out[g.symbol] = (profil.tintaETF - tObl) / nuc.length);
+  // v0.82: cu un fond de bază în listă, alt fond global deja cumpărat rămâne cât e (nici bani noi, nici vânzare), iar baza ia restul
+  const baza = profil.etfBaza || 'VWCE', vechi = nuc.some(g => g.symbol === baza) ? nuc.filter(g => g.symbol !== baza && ETF_CATALOG[g.symbol]?.rol === 'nucleu' && !g.virtual) : [];
+  let ram = profil.tintaETF - tObl; vechi.forEach(g => { out[g.symbol] = Math.min(ram, g.pondere || 0); ram -= out[g.symbol]; });
+  const noi = nuc.filter(g => !vechi.includes(g)); noi.forEach(g => out[g.symbol] = ram / noi.length);
   obl.forEach(g => out[g.symbol] = tObl / obl.length);
   const sat = 100 - profil.tintaETF;
   const areTinta = g => Object.hasOwn(proprii, g.symbol) && proprii[g.symbol] != null;
@@ -602,8 +650,8 @@ export function evalueaza(g, m, teme, azi, profil = PROFIL) {
     if (rel != null && rel > -5) { cauza = /^sectorul/.test(m?.refNume || '') ? 'sector' : 'piata';
       atentie.push(cauza === 'sector'
         ? `A coborât sub nivelul de alertă (${fmt(ind.protectie)}), dar pe 3 luni a mers cam ca ${m.refNume} (${fmt(ind.r3l)}% față de ${fmt(m.ref3l)}%): scade tot sectorul, nu doar compania. Nu e un ordin de vânzare; uită-te dacă vrei atâția bani într-un singur sector.`
-        : `A coborât sub nivelul de alertă (${fmt(ind.protectie)}), dar pe 3 luni a mers cam ca piața (${fmt(ind.r3l)}% față de ${fmt(m.ref3l)}% VWCE): scăderea vine din piață, nu din companie. Nu e un ordin de vânzare.`); }
-    else if (rel != null) atentie.push(`A coborât sub nivelul de alertă (${fmt(ind.protectie)}), iar pe 3 luni a mers cu ${fmt(Math.abs(rel))} puncte mai slab decât ${/^sectorul/.test(m?.refNume || '') ? m.refNume : 'piața (VWCE)'} (${fmt(ind.r3l)}% față de ${fmt(m.ref3l)}%): problema pare la companie. Nu e un ordin de vânzare. Verifică dacă motivul pentru care o ții mai e valabil: rezultate, prognoze, știri.`);
+        : `A coborât sub nivelul de alertă (${fmt(ind.protectie)}), dar pe 3 luni a mers cam ca piața (${fmt(ind.r3l)}% față de ${fmt(m.ref3l)}% ${m.refNume || 'VWCE'}): scăderea vine din piață, nu din companie. Nu e un ordin de vânzare.`); }
+    else if (rel != null) atentie.push(`A coborât sub nivelul de alertă (${fmt(ind.protectie)}), iar pe 3 luni a mers cu ${fmt(Math.abs(rel))} puncte mai slab decât ${/^sectorul/.test(m?.refNume || '') ? m.refNume : `piața (${m?.refNume || 'VWCE'})`} (${fmt(ind.r3l)}% față de ${fmt(m.ref3l)}%): problema pare la companie. Nu e un ordin de vânzare. Verifică dacă motivul pentru care o ții mai e valabil: rezultate, prognoze, știri.`);
     else atentie.push(`A coborât sub nivelul de alertă (${fmt(ind.protectie)}). Nu e un ordin de vânzare. Verifică dacă motivul pentru care o ții mai e valabil: rezultate, prognoze, știri.`);
   } else if (tehnic + fundam <= -2.5) {
     semnal = 'verifica';
@@ -731,7 +779,7 @@ function propuneAlocare(pozitii, total, suma, profil) {
 // acțiuni (oportunitățile întâi, apoi cele mai departe de țintă), fiecare cu cel puțin tranșa minimă.
 // Fără acțiuni potrivite sau cu prea puțini bani pentru două tranșe, întoarce null (regula clasică).
 function planEchilibrat(pozitii, total, suma, profil) {
-  const etf = pozitii.find(p => p.etf && p.semnal === 'adauga'), min = profil.transaMinima, T2 = total + suma;
+  const etf = pozitii.find(p => p.symbol === (profil.etfBaza || 'VWCE') && p.semnal === 'adauga') || pozitii.find(p => p.etf && p.semnal === 'adauga'), min = profil.transaMinima, T2 = total + suma;
   if (!etf || suma < 2 * min || !(total > 0)) return null;
   const actiuni = pozitii.filter(p => !p.etf && p.semnal === 'adauga')
     .map(p => ({ p, deficit: p.tinta / 100 * T2 - p.valueRON })).filter(x => x.deficit > 0)
@@ -832,7 +880,7 @@ export function construiesteSnapshot({ positions, market, azi, surse, fx, profil
     return { ...g, ind: m?.ind || null, serie: m?.serie || null, ...(m?.ref3l != null ? { ref3l: m.ref3l } : {}), fund: m?.fund || null, rec: m?.rec || null, rezultate: m?.rezultate || null, ...(m?.logo ? { logo: m.logo } : {}), ...ev };
   });
   const planuri = { [profil.contributieTipica]: planLunar(pozitii, comb.total, profil.contributieTipica, profil).map(l => planExact(l, pozitii, fx)) };
-  const vw = market.VWCE?.ind || pozitii.find(p=>p.symbol==='VWCE')?.ind;
+  const rep = profil.reper || 'VWCE', vw = market[rep]?.ind || pozitii.find(p=>p.symbol===rep)?.ind;
   return {
     generat: new Date().toISOString(), azi, surse, fx, profil,
     totalRON: comb.total,
@@ -841,7 +889,7 @@ export function construiesteSnapshot({ positions, market, azi, surse, fx, profil
     valute: expunereValutara(comb.list),
     dubluri: dubluri(comb.list, profil),
     avertizari: avertizariPortofoliu(comb, profil),
-    etfRef: vw ? { r3l:vw.r3l,r6l:vw.r6l,r1a:vw.r1a,data:vw.data,dataAn:vw.dataAn } : null,
+    etfRef: vw ? { s:rep, r3l:vw.r3l,r6l:vw.r6l,r1a:vw.r1a,data:vw.data,dataAn:vw.dataAn } : null,
     planuri,
     pozitii,
   };
@@ -1086,19 +1134,19 @@ export function percentila(v, b) {
   for (let i = 1; i <= n; i++) if (v <= b[i]) return PCT[i - 1] + (PCT[i] - PCT[i - 1]) * (v - b[i - 1]) / ((b[i] - b[i - 1]) || 1);
   return 50;
 }
-export function sentimentPiata(pozitii = [], candidati = []) {
+export function sentimentPiata(pozitii = [], candidati = [], reper = 'VWCE') {
   const toate = [...pozitii.filter(p => !p.virtual), ...candidati].filter(x => x?.ind?.pret != null);
-  const glob = ['VWCE', 'EUNL', 'XDWD', 'SXR8'].map(k => toate.find(x => x.symbol === k)?.ind).find(i => i?.sma200 != null) || null;
+  const gx = [...new Set([reper, ...FONDURI_LARGI])].map(k => toate.find(x => x.symbol === k)).find(x => x?.ind?.sma200 != null) || null, glob = gx?.ind || null, gn = gx?.symbol;
   const act = [...new Map(toate.filter(x => !ETF_CATALOG[x.symbol]).map(x => [x.symbol, x])).values()];
   const C = [];
   if (glob) {
     const d = (glob.pret / glob.sma200 - 1) * 100;
     C.push({ k: 'trend', nume: 'Trendul pieței globale', scor: Math.round(percentila(d, ISTORIC_PIATA.trend)),
-      text: `VWCE e cu ${fmt(Math.abs(d))}% ${d >= 0 ? 'peste' : 'sub'} media lui de 200 de zile.` });
+      text: `${gn} e cu ${fmt(Math.abs(d))}% ${d >= 0 ? 'peste' : 'sub'} media lui de 200 de zile.` });
     if (glob.deLaMaxim != null) C.push({ k: 'maxim', nume: 'Distanța de la maxim', scor: Math.round(percentila(glob.deLaMaxim, ISTORIC_PIATA.maxim)),
-      text: glob.deLaMaxim > -1 ? 'VWCE e aproape de maximul pe un an.' : `VWCE e cu ${fmt(Math.abs(glob.deLaMaxim))}% sub maximul pe un an.` });
+      text: glob.deLaMaxim > -1 ? `${gn} e aproape de maximul pe un an.` : `${gn} e cu ${fmt(Math.abs(glob.deLaMaxim))}% sub maximul pe un an.` });
     if (glob.atrPct != null) C.push({ k: 'agitatie', nume: 'Cât de agitată e piața', scor: Math.round(100 - percentila(glob.atrPct, ISTORIC_PIATA.agitatie)),
-      text: `VWCE se mișcă în medie ${fmt(glob.atrPct)}% pe zi${glob.atrPct > 1.6 ? ', mai mult decât de obicei' : glob.atrPct < 0.9 ? ', mai puțin decât de obicei' : ', cam cât de obicei'}.` });
+      text: `${gn} se mișcă în medie ${fmt(glob.atrPct)}% pe zi${glob.atrPct > 1.6 ? ', mai mult decât de obicei' : glob.atrPct < 0.9 ? ', mai puțin decât de obicei' : ', cam cât de obicei'}.` });
   }
   const cu200 = act.filter(x => x.ind.sma200 != null);
   if (cu200.length >= 15) { const p = cu200.filter(x => x.ind.pret > x.ind.sma200).length / cu200.length * 100;
@@ -1151,8 +1199,8 @@ export function verdictCumparare(x, piata = null, ref = {}, azi = new Date().toI
   }
   if (aScazut && i.r3l != null && ref?.r3l != null && !larg) {
     const rel = i.r3l - ref.r3l;
-    if (rel <= -10) { p -= 2; minus.push(`Pe 3 luni a mers mult mai slab decât piața (${fmt(i.r3l)}% față de ${fmt(ref.r3l)}% VWCE): problema pare la companie, nu la piață.`); }
-    else if (rel > -5) plus.push(`Pe 3 luni a mers cam ca piața (${fmt(i.r3l)}% față de ${fmt(ref.r3l)}% VWCE): scăderea vine mai ales din piață.`);
+    if (rel <= -10) { p -= 2; minus.push(`Pe 3 luni a mers mult mai slab decât piața (${fmt(i.r3l)}% față de ${fmt(ref.r3l)}% ${ref.s || 'VWCE'}): problema pare la companie, nu la piață.`); }
+    else if (rel > -5) plus.push(`Pe 3 luni a mers cam ca piața (${fmt(i.r3l)}% față de ${fmt(ref.r3l)}% ${ref.s || 'VWCE'}): scăderea vine mai ales din piață.`);
   }
   // 3) o scădere rapidă într-un trend bun (RSI mic) a fost urmată mai des de revenire
   if (i.rsi != null && i.rsi < RISK.rsiIeftin && confirmat) { p += 1; plus.push(`A scăzut repede în ultimele săptămâni (RSI ${Math.round(i.rsi)}), într-un trend lung bun: de obicei urmează o revenire, măcar parțială.`); }
@@ -1324,7 +1372,7 @@ export function simboluriJurnalDeUrmarit(lista, azi){
     return JURNAL.termene.some(t=>!Number.isFinite(e['r'+t.k]) && zile>=t.zile && zile<=t.pana+JURNAL.zileRecuperare);
   }).map(e=>e.s))];
 }
-export function evalueazaJurnal(lista = [], seriePentru, vwSerie, azi, panaConfirmat = azi) {
+export function evalueazaJurnal(lista = [], seriePentru, vwSerie, azi, panaConfirmat = azi, reper = 'VWCE') {
   const vw = new Map((vwSerie?.d||[]).map((d,i)=>[d,vwSerie.c[i]]));
   for (const e of lista) {
     if (!Number.isFinite(Date.parse(e.d))) continue;
@@ -1345,22 +1393,29 @@ export function evalueazaJurnal(lista = [], seriePentru, vwSerie, azi, panaConfi
       e['data'+cheie] = ser.d[sfarsit];
       delete e['x'+cheie];
       const v0 = vw.get(ser.d[start]), v1 = vw.get(ser.d[sfarsit]);
-      if (v0>0 && v1>0) e['b'+cheie] = +((v1/v0-1)*100).toFixed(2);
+      if (v0>0 && v1>0) { e['b'+cheie] = +((v1/v0-1)*100).toFixed(2); if (reper !== 'VWCE') e['q'+cheie] = reper; } // q: față de ce reper s-a măsurat
     }
   }
   return lista;
 }
-export function rezumatJurnal(lista = [], azi = ziBucuresti()) {
+export function rezumatJurnal(lista = [], azi = ziBucuresti(), reper = 'VWCE') {
   const niv = ['merita', 'poate', 'asteapta', 'nu'], out = { intrari: lista.length, prima: lista[0]?.d || null, nivele: {}, perioade:{} };
   for (const v of niv) {
     const L = lista.filter(e => e.v === v), o = { notate: L.length };
     for (const t of JURNAL.termene) {
       const M = L.filter(e => Number.isFinite(e['r' + t.k])); if (!M.length) continue;
-      const B = M.filter(e => Number.isFinite(e['b' + t.k])), med = a => a.reduce((x, y) => x + y, 0) / a.length;
+      const B = M.filter(e => Number.isFinite(e['b' + t.k]) && (e['q' + t.k] || 'VWCE') === reper), med = a => a.reduce((x, y) => x + y, 0) / a.length;
       o['t' + t.k] = { n: M.length, medie: +med(M.map(e => e['r' + t.k])).toFixed(2), ...(B.length ? { fataDeVWCE: +med(B.map(e => e['r' + t.k] - e['b' + t.k])).toFixed(2), comparate:B.length } : {}),
         caderi: Math.round(M.filter(e => e['r' + t.k] <= JURNAL.cadere).length / M.length * 100), pePlus: Math.round(M.filter(e => e['r' + t.k] > 0).length / M.length * 100) };
     }
     out.nivele[v] = o;
+  }
+  // v0.82: nota analistului: doar acțiunile (la ETF-urile largi verdictul nu depinde de preț), semnalele bune față de reper
+  out.reper = reper; out.nota = {};
+  for (const t of JURNAL.termene) {
+    const L = lista.filter(e => ['merita', 'poate'].includes(e.v) && !ETF_CATALOG[e.s] && Number.isFinite(e['r' + t.k]) && Number.isFinite(e['b' + t.k]) && (e['q' + t.k] || 'VWCE') === reper);
+    if (!L.length) continue; const D = L.map(e => e['r' + t.k] - e['b' + t.k]);
+    out.nota[t.k] = { n: L.length, luni: new Set(L.map(e => e.d.slice(0, 7))).size, fata: +(D.reduce((a, x) => a + x, 0) / D.length).toFixed(2), batPct: Math.round(D.filter(x => x > 0).length / D.length * 100) };
   }
   for (const t of JURNAL.termene) {
     const statistici = {evaluate:0,asteaptaPret:0,faraDate:0};

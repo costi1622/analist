@@ -1,0 +1,85 @@
+name: Publica Analist
+
+# Urci arhiva Urca_Analist_X.zip în repo; restul se face singur.
+# Merge și cu fișiere urcate separat (de exemplu analiza/versiune.sig).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.site.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: main
+
+      - name: Despachetează și verifică
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          versiune() { sed -n "s/.*APP_VER *= *'\([0-9.]*\)'.*/\1/p" "$1/app.js" | head -n 1; }
+          arhive=(*.zip); bun=""; vbun=""; i=0
+          for Z in "${arhive[@]}"; do
+            i=$((i+1)); D="/tmp/z$i"; rau=""
+            if ! unzip -q "$Z" -d "$D"; then rau="nu s-a urcat complet"
+            elif [ -n "$(find "$D" -maxdepth 2 -name analist-date)" ]; then rau="e arhiva completă; aici se urcă doar Urca_Analist_X.zip"
+            elif [ ! -f "$D/fisiere.txt" ]; then rau="nu e o arhivă de urcare Analist"
+            elif [ -n "$(find "$D" -mindepth 1 \( -type l -o -name '.*' \))" ]; then rau="conține fișiere nepermise"
+            elif ! (cd "$D" && sha256sum -c --quiet --strict fisiere.txt >/dev/null 2>&1); then rau="are fișiere lipsă sau stricate"
+            elif [ "$(find "$D" -type f | wc -l)" != "$(($(wc -l < "$D/fisiere.txt") + 1))" ]; then rau="are fișiere în plus"
+            elif [ -z "$(versiune "$D")" ] || ! grep -qF "analist-$(versiune "$D")'" "$D/sw.js"; then rau="are versiuni diferite în app.js și sw.js"
+            fi
+            if [ -n "$rau" ]; then echo "::warning::$Z $rau."; continue; fi
+            v=$(versiune "$D")
+            if [ -z "$bun" ] || [ "$(printf '%s\n%s\n' "$vbun" "$v" | sort -V | tail -n 1)" = "$v" ]; then bun="$D"; vbun="$v"; fi
+          done
+          if [ ${#arhive[@]} -gt 0 ] && [ -z "$bun" ]; then echo "::error::Aplicația NU a fost schimbată: nicio arhivă bună. Motivul e mai jos, la avertizări."; exit 1; fi
+          if [ -n "$bun" ]; then
+            # semnătura rămâne cât timp analiza e aceeași; la o analiză nouă, cea veche nu mai e bună
+            if [ ! -f "$bun/analiza/versiune.sig" ] && ! cmp -s "$bun/analiza/versiune.json" analiza/versiune.json; then
+              rm -f analiza/versiune.sig
+              echo "::warning::Analiza s-a schimbat: semnează analiza/versiune.json și urcă versiune.sig în dosarul analiza."
+            fi
+            rm -rf analiza/runner analiza/workflows "$bun/fisiere.txt"
+            cp -R "$bun/." .
+            rm -f -- "${arhive[@]}"
+          fi
+          echo "Aplicația $(versiune .)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "VER=$(versiune .)" >> "$GITHUB_ENV"
+
+      - name: Salvează în repo
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && { echo "Nimic de salvat."; exit 0; }
+          git commit -qm "Analist $VER"
+          git push -q origin HEAD:main
+
+      - name: Pregătește site-ul
+        run: |
+          mkdir /tmp/site
+          git archive HEAD | tar -x -C /tmp/site
+          rm -rf /tmp/site/.github
+
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: /tmp/site
+      - id: site
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

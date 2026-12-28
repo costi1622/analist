@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.84.1';
+const APP_VER = '0.85.0';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -840,7 +840,7 @@ function zborAvatar(din, spre, catre, dur){
   if (!din || !spre || miscareRedusa()) return;
   const r0 = din.getBoundingClientRect(), r1 = spre.getBoundingClientRect();
   if (!r0.width || !r1?.width || r0.bottom < 0 || r0.top > innerHeight) return;
-  const c = spre.cloneNode(true); c.removeAttribute('id');
+  const c = spre.cloneNode(true), cs = getComputedStyle(spre); c.removeAttribute('id'); if (!spre.classList.contains('av')) Object.assign(c.style, { font:cs.font, color:cs.color, letterSpacing:cs.letterSpacing, whiteSpace:'nowrap' });
   Object.assign(c.style, { position:'fixed', left:'0', top:'0', width:r1.width+'px', height:r1.height+'px', margin:'0', zIndex:'60', pointerEvents:'none', transformOrigin:'0 0', viewTransitionName:'none', willChange:'transform' });
   document.body.appendChild(c); din.style.visibility = 'hidden'; spre.style.visibility = 'hidden';
   const t0 = performance.now(), ease = t => 1 - Math.pow(1 - t, 3); let prev = null, stabil = 0, gata = false;
@@ -912,11 +912,13 @@ addEventListener('keydown', e => { if (e.key !== 'Escape' || e.defaultPrevented)
 const tyFoaie = sh => { try { return new DOMMatrixReadOnly(getComputedStyle(sh).transform).m42 || 0; } catch(e) { return 0; } };
 function deschideDetaliu(sym, el){
   if (!el || $('sheet').classList.contains('on')) { detaliu(sym); return; }
-  const rand = el.closest?.('.pr,.pf,.card');
+  const rand = el.closest?.('.misc-c,.pl,.pr,.pf,.card'), val = rand?.querySelector('.position-value strong');
   detaliu(sym);
   const sh = $('sheet'), a = sh.querySelector('.dh .av'); if (!a) return;
   if (rand) crestePanou(rand.getBoundingClientRect(), sh);
   zborAvatar(el, a, () => { const r = a.getBoundingClientRect(), ty = tyFoaie(sh); return { left:r.left, top:r.top-ty, width:r.width, height:r.height }; }, 420);
+  // v0.85: și valoarea din rând ajunge în fișă, dacă e aceeași sumă și locul ei se vede
+  const vf = val && sh.querySelector('.kpi3 b'); if (vf && vf.textContent.trim()===val.textContent.trim() && vf.getBoundingClientRect().top - tyFoaie(sh) < innerHeight - 90) zborAvatar(val, vf, null, 460);
 }
 function spatiuJos(){ const n=document.querySelector('nav .in'), hd=document.querySelector('header'); if(n) document.documentElement.style.setProperty('--navh', (n.getBoundingClientRect().height+12)+'px'); if (hd) document.documentElement.style.setProperty('--hh', hd.offsetHeight+'px'); }
 // Antetul: iconițe cu numele dedesubt; dacă nu încape, strânge spațiile, ascunde titlul (sigla rămâne), apoi numele.
@@ -979,7 +981,7 @@ function render(){
   if (inelAnterior) animaInelPlan(v, inelAnterior);
   if (ritmAnterior) animaSchimbareRitm(ritmAnterior,v.querySelector('.ritm-orbita'));
   panouri(v); if (intra) graficeDupaCadru(); else { cancelAnimationFrame(GR_RAF); GR_RAF = 0; montaGrafice(); } countUp(); animaOdo(); stareZi(); iconiteSectiuni(); animaAlocare(); opresteIlustratii(v); if (intra) esalon(v); requestAnimationFrame(muta);
-  if (VIEW==='azi') requestAnimationFrame(()=>actualizeazaCarusel($('car')));
+  if (VIEW==='azi') { requestAnimationFrame(()=>actualizeazaCarusel($('car'))); festProgram(); }
   if (VIEW === 'noutati') { intraNoutati(); if (intra) filtreVizibile(); } else { if (NOUT_ANT !== null) NOUT_ANT = null; bulinaNout(); }
   if (VIEW==='azi' && incepator() && !S.turVazut && !render.tur) { render.tur = true; tur.t = setTimeout(()=>{ if (VIEW==='azi' && !$('sheet').classList.contains('on')) tur(0); }, 1200); }
 }
@@ -1385,7 +1387,7 @@ function graficIstoric(ist){
   return graficReper(v,b.filter(Number.isFinite).length>=2?b:null,ist.map(x=>x.azi),'Valoarea salvată','istoricul salvat',`${RP()} estimat din analizele salvate`);
 }
 function graficReper(v,b,x,nume,perioada,nota){
-  return `<div style="margin-top:8px">${lineChart({series:[SERIE_TU(v,nume),...(b?[SERIE_VWCE(b,`${RP()} · simulare`)]:[])],x,area:1,privat:1,erou:1,anim:'acasa',fmt:x=>x==null?'–':nf(x,0)+' lei',aria:`${nume}${b?` și simulare ${RP()}`:''} · ${perioada}`})}</div>
+  return `<div style="margin-top:8px">${lineChart({series:[SERIE_TU(v,nume),...(b?[SERIE_VWCE(b,`${RP()} · simulare`)]:[])],x,area:1,privat:1,erou:1,bula:b?i=>S.privat?'':`${sgL(v[i]-b[i],0)} lei față de ${RP()}`:null,anim:'acasa',fmt:x=>x==null?'–':nf(x,0)+' lei',aria:`${nume}${b?` și simulare ${RP()}`:''} · ${perioada}`})}</div>
     ${b?`<div class="sub">${nota}.</div>`:''}`;
 }
 // ===== Paza conturilor și oprirea de urgență =====
@@ -2243,7 +2245,7 @@ const GR = {}; let grId = 0;
 const CHART_PREV = {}, CHART_VAZUT = new Set();
 function lineChart(o){
   const id='g'+(grId++); GR[id]=o; o.H=GRAFIC_H; // aceeași înălțime, aceleași axe și aceeași citire peste tot (D6)
-  return `<div class="chart" id="${id}" data-noswipe><div class="ro num" aria-live="polite"></div></div>`;
+  return `<div class="chart" id="${id}" data-noswipe><div class="ro num" aria-live="polite"></div><div class="bula num" aria-hidden="true"></div></div>`;
 }
 // O curbă netedă prin toate punctele (Hermite cubic, pante limitate după Fritsch–Carlson: nu trece peste maxime sau sub minime).
 function neted(v){ const n=v.length, d=[], m=new Array(n); for (let i=0;i<n-1;i++) d.push(v[i+1]-v[i]);
@@ -2264,6 +2266,7 @@ function graficeDupaCadru(){ cancelAnimationFrame(GR_RAF); GR_RAF = requestAnima
 function montaGrafice(){
   // v0.47: întâi toate lățimile (o singură așezare a paginii), apoi desenele. Înainte, fiecare grafic citea lățimea după ce
   // cel dinainte schimbase pagina: browserul reașeza tot ecranul o dată pe grafic.
+  montaOrbite();
   const L = []; for (const [id,o] of Object.entries(GR)) { const el=$(id); if(!el){ delete GR[id]; continue; } L.push([id,o,el]); }
   const LW = L.map(([,,el])=>el.clientWidth);
   for (const [k0,[id,o,el]] of L.entries()) {
@@ -2321,8 +2324,12 @@ function montaGrafice(){
       const x = X(i);
       svg.querySelector('.xh').setAttribute('x1',x); svg.querySelector('.xh').setAttribute('x2',x); svg.querySelector('.xh').setAttribute('opacity','.45');
       o.series.forEach((se,k)=>{ const c=svg.querySelector('.xd'+k); if(se.v[i]==null){c.setAttribute('opacity','0');return;} c.setAttribute('cx',x); c.setAttribute('cy',Y(se.v[i])); c.setAttribute('opacity','1'); });
-      citire(i); ro.classList.add('act'); eroulCiteste(i, tactil);
+      citire(i); ro.classList.add('act'); eroulCiteste(i, tactil); arataBula(i, x);
     };
+    // v0.85: eticheta stă deasupra degetului și spune ce contează în punctul acela (o.bula), nu încă o dată cifrele de sus
+    const bula = el.querySelector('.bula'); let bW = 0, bT = '', bY = 0;
+    const arataBula = (i, x) => { const t = o.bula?.(i); if (!t || !bula) return; if (!bula.classList.contains('on')) bY = svg.getBoundingClientRect().top - el.getBoundingClientRect().top - 4; if (t!==bT) { bula.textContent = bT = t; bW = bula.offsetWidth; }
+      bula.style.transform = `translate(${Math.max(0,Math.min(W-bW, x-bW/2)).toFixed(1)}px,${bY.toFixed(1)}px)`; bula.classList.add('on'); };
     const show=ev=>{
       const r=svg.getBoundingClientRect(), cx=((ev.touches?ev.touches[0].clientX:ev.clientX)-r.left)*W/r.width;
       selecteaza(Math.max(0,Math.min(n-1,Math.round((cx-pl)/(W-pl-pr)*(n-1)))), true);
@@ -2335,7 +2342,7 @@ function montaGrafice(){
       hero.innerHTML = `${S.privat&&o.privat?'•••••':nf(v)}<small>${esc(u)}</small><small class="hzi">${o.x?esc(fX(o.x[i])):''}</small>`;
       if (tactil && hI>=0) { try { navigator.vibrate?.(3); } catch(e){} } hI=i; };
     const eroulRevine = () => { if (hOrig==null || !hero) return; hero.innerHTML = hOrig; hero.classList.remove('scrub'); hOrig=null; hI=-1; };
-    const hide=()=>{ punct=n-1; repaus(); ro.classList.remove('act'); svg.querySelector('.xh').setAttribute('opacity','0'); o.series.forEach((_,k)=>svg.querySelector('.xd'+k).setAttribute('opacity','0')); eroulRevine(); };
+    const hide=()=>{ punct=n-1; bula?.classList.remove('on'); repaus(); ro.classList.remove('act'); svg.querySelector('.xh').setAttribute('opacity','0'); o.series.forEach((_,k)=>svg.querySelector('.xd'+k).setAttribute('opacity','0')); eroulRevine(); };
     if (n > 1) {
       el.tabIndex = 0;
       el.setAttribute('role','group');
@@ -2605,6 +2612,25 @@ function ceFac(){
 }
 // v0.57: „Am cumpărat” ștampilează bonurile și închide orbita lunii pe loc; confirmarea reală vine din cont a doua zi.
 // Bifa ține doar luna (nu simbolurile), ca înainte.
+// v0.85: luna încheiată: orbita se închide, o vibrație scurtă și ce înseamnă banii aceștia peste ani. O singură dată pe lună, pe fiecare
+// dispozitiv. Nu oprește atingerile: orice atingere o închide.
+function lunaFest(investit, aprox, nota=''){
+  document.querySelector('.fest')?.remove(); const pr = P(), n = pr.orizontAni, luna = LUNI_RO[+LUNA().slice(5)-1];
+  const f = investit>0 && n>0 && M?.planPensie ? M.planPensie({total:investit,suma:0,ani:n,rata:6,crestere:0,tinta:1})?.capital : null;
+  const e = document.createElement('div'); e.className = 'fest'; e.setAttribute('role','status');
+  e.innerHTML = `<div class="fest-c"><svg viewBox="0 0 120 120" aria-hidden="true">${Array.from({length:12},(_,i)=>`<g transform="rotate(${i*30} 60 60)"><circle class="f-sc" cx="60" cy="12" r="${i%3?1.6:2.6}" style="--i:${i}"/></g>`).join('')}<circle cx="60" cy="60" r="36" class="f-fund"/><circle cx="60" cy="60" r="36" pathLength="100" class="f-inel" transform="rotate(-90 60 60)"/><path d="m46 61 9.5 9.5L75 51" pathLength="100" class="f-bifa"/></svg>
+    <b class="fest-t">Luna ${luna} e încheiată</b><span class="num">${investit>0?`Ai pus ${aprox?'aproximativ ':''}${S.privat?'•••':nf(investit,0)} lei.`:'Ai cumpărat tot ce era în plan.'}</span>
+    ${f?`<small class="num">Peste ${n} ${de(n)}${n===1?'an':'ani'} pot fi cam ${plei(f)} lei, în banii de azi, la 6% pe an.</small>`:''}${nota?`<small>${esc(nota)}</small>`:''}</div>`;
+  document.body.appendChild(e); requestAnimationFrame(()=>e.classList.add('on')); try { navigator.vibrate?.([14,70,14,70,36]); } catch(x){}
+  const gata = () => { if (e._g) return; e._g = 1; removeEventListener('pointerdown', gata, true); removeEventListener('keydown', gata, true); clearTimeout(t); e.classList.remove('on'); setTimeout(()=>e.remove(), 320); }, t = setTimeout(gata, 4600);
+  setTimeout(()=>{ if (!e._g) { addEventListener('pointerdown', gata, true); addEventListener('keydown', gata, true); } }, 350);
+}
+function festProgram(){
+  if (festProgram.t || VIEW!=='azi' || !V || !SNAP || SNAP.demo || S.lunaFest===LUNA() || ePCcitire() || doarCitire()) return;
+  festProgram.t = setTimeout(()=>{ festProgram.t = 0; if (VIEW!=='azi' || !V || !SNAP || SHEET_ON() || document.hidden || !planDateComplete() || dateVechi() || S.lunaFest===LUNA()) return;
+    const p = progresPlanLunar(), ac = lunaAcoperita(); if (!p.complet && !ac) return;
+    S.lunaFest = LUNA(); save(); lunaFest(ac ? ac.investit : p.investit, !!ac); }, 1800);
+}
 let STAMPILA = false;
 function planFacut(){
   if (!SNAP || lunaFacuta()) return;
@@ -2613,7 +2639,7 @@ function planFacut(){
   vib();
   for (const l of ramas) { const p=SNAP.pozitii.find(x=>x.symbol===l.symbol), e=SNAP.pozitii.find(x=>x.etf);
     J.unshift({id:Date.now()+Math.random(),data:azi,symbol:l.symbol,actiune:'cumparat',semnal:p?.semnal||'adauga',pret:p?.ind?.pret??null,pretETF:e?.ind?.pret??null,nota:`Planul lunii: ${l.suma} lei`}); }
-  saveJ(); S.planFacut=luna; S.luniFacute=[...new Set([...(S.luniFacute||[]),luna])].slice(-120); save(); STAMPILA = true; render(); STAMPILA = false; toast('Plan bifat. Confirmarea apare după ce brokerul raportează cumpărările.');
+  saveJ(); S.planFacut=luna; S.luniFacute=[...new Set([...(S.luniFacute||[]),luna])].slice(-120); save(); STAMPILA = true; render(); STAMPILA = false; S.lunaFest = luna; save(); const pus = ramas.reduce((x,l)=>x+l.suma,0)+(progresPlanLunar().investit||0); setTimeout(()=>{ if (V) lunaFest(pus, false, 'Confirmarea apare după ce brokerul raportează cumpărările.'); }, miscareRedusa()?0:650);
 }
 
 // ===== Ora surselor + verificarea sumelor =====
@@ -2916,7 +2942,7 @@ function harta(poz){
     const p = o.p, ser = mare ? p.serie?.c?.slice(-22) : null;
     let sp = ''; if (ser?.length > 2) { const lo = Math.min(...ser), hi = Math.max(...ser), X = i=>i/(ser.length-1)*100, Y = v=>38-34*((v-lo)/((hi-lo)||1));
       const d = ser.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join(''); sp = `<svg class="psp" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="${d}L100 40L0 40Z"/><path class="l" d="${d}"/></svg>`; }
-    return `<button class="pl${mare?' mare':mediu?'':' mic'}${w<47?' ingusta':''}" style="${poz2}" data-c="${A('detaliu',p.symbol)}" title="${esc(p.symbol)}" aria-label="${esc(p.symbol)}${m==null?'':` ${sg(m,2)}%`}">${sp}
+    return `<button class="pl${mare?' mare':mediu?'':' mic'}${w<47?' ingusta':''}" style="${poz2}" data-c="${A('deschideDetaliu',p.symbol,'$av')}" title="${esc(p.symbol)}" aria-label="${esc(p.symbol)}${m==null?'':` ${sg(m,2)}%`}">${sp}
       <span class="pt">${avatar(p,'tm-av')}<b>${esc(p.symbol.replace(/\..*$/,''))}</b></span>
       ${mediu?`<span class="pj"><span class="num pv">${m==null?'':sg(m,1)+'%'}</span>${mare?`<small class="num">${S.privat?'•••':nf(p.valueRON,0)+' lei'} · ${nf(p.valueRON/tot*100,1)}%</small>`:''}</span>`:''}</button>`; }).join('');
   return `<div class="tmap2" data-noswipe style="height:${H}px">${placi}</div>
@@ -3111,7 +3137,7 @@ function miscatori(C, VC){
   const mx = Math.max(...top.map(x=>Math.abs(x.lei)));
   return `<div class="misc"><div class="misc-h"><h2>Cine a mișcat ziua</h2>${!incepator()?`<button class="link" data-c="${A('hartaAcasa')}">Harta ›</button>`:''}</div>
     <div class="misc-r">${top.map((x,i)=>{ const sus = x.lei > 0, k = Math.abs(x.lei)/mx;
-      return `<button class="misc-c ${sus?'sus':'jos'}" style="--i:${i};--o:${Math.round(28+14*k)}px;--g:${Math.round(8+16*k)}px" data-c="${A('detaliu',x.p.symbol)}">
+      return `<button class="misc-c ${sus?'sus':'jos'}" style="--i:${i};--o:${Math.round(28+14*k)}px;--g:${Math.round(8+16*k)}px" data-c="${A('deschideDetaliu',x.p.symbol,'$av')}">
         ${avatar(x.p,'misc-av')}<b>${esc(x.p.symbol.replace(/\..*$/,''))}</b>
         <span class="num">${sgL(x.lei,0)} lei</span><small class="num">${x.pct!=null?sg(x.pct,1)+'%':''}</small></button>`; }).join('')}</div></div>`;
 }
@@ -3364,7 +3390,7 @@ function detaliu(sym, zile){
     graf = `<div class="fgraf"><div class="seg" style="margin:12px 0">${PER.map(([z,t])=>`<button class="${DET.zile===z?'on':''}" data-c="${A('detaliu',sym,z)}">${t}</button>`).join('')}</div>
       <div class="row" id="rper" style="margin-bottom:8px"><span class="sub">În ultimele ${esc(PER.find(([z])=>z===DET.zile)[1])}</span>${mv(rp,0,0.5)}</div>`
       + lineChart({series:[{name:'Preț',short:'Preț',v:c,color:lc},{name:'Media de 50 de zile',short:'Media 50 de zile',v:se.m50.slice(k),color:'--mut',w:1.4}], x:se.d.slice(k), erou:1, fmt:x=>nf(x)+' '+(p.moneda||''),
-          h: prot?[{v:i.protectie,color:'--warn',eticheta:''}]:[], area:1, aria:`Prețul ${p.symbol}`})
+          h: prot?[{v:i.protectie,color:'--warn',eticheta:''}]:[], area:1, aria:`Prețul ${p.symbol}`, anim:'fisa-'+p.symbol, bula:i=>i?`${sg((c[i]/c[0]-1)*100,1)}% de la început`:'începutul perioadei'})
       + `${prot?`<div class="leg"><span style="color:var(--warn)"><i class="d" style="background:var(--warn)"></i><button class="term" data-c="${A('termen','prot')}">Nivel de alertă</button>&nbsp;<b class="num">${nf(i.protectie)}</b></span></div>`:''}</div>`;
   }
   const VIC = {uita:'alerta', cumpara:'portofel', reducere:'stea', las:'scut'};
@@ -4204,6 +4230,44 @@ function pensieDate(){
   const r = Object.fromEntries(PRATE.map(([k,rata])=>[k,M.planPensie({...b,rata})]));
   return r.mediu ? { ...b, r, an:pr.anTinta, plus:M.planPensie({...b,rata:6,suma:b.suma+100}).venit-r.mediu.venit } : null;
 }
+// v0.85: drumul spre țintă, ca o călătorie: de la „azi” (stânga) la planeta-țintă (dreapta), pe un arc de cerc. Nava stă la procentul
+// din țintă la care ajungi la 6% pe an; dunga lată din jurul ei e intervalul 4–8%. Fără animații care rulează la nesfârșit.
+const ORB = (() => { const x0=30,y0=100,x1=286,y1=44,R=210, mx=(x0+x1)/2,my=(y0+y1)/2,dx=x1-x0,dy=y1-y0,L=Math.hypot(dx,dy),h=Math.sqrt(R*R-L*L/4);
+  const cx=mx-dy/L*h, cy=my+dx/L*h, a0=Math.atan2(y0-cy,x0-cx), a1=Math.atan2(y1-cy,x1-cx);
+  return { d:`M${x0} ${y0}A${R} ${R} 0 0 1 ${x1} ${y1}`, la:t => { const u=a0+(a1-a0)*t; return [cx+R*Math.cos(u), cy+R*Math.sin(u), u*180/Math.PI+90]; } }; })();
+const orbT = pct => Math.min(1, Math.max(0, (pct||0)/100));
+function navaPune(el, j, m, s){
+  const [x,y,g] = ORB.la(.05+m*.86); // nava pornește de lângă „azi” și se oprește înaintea planetei, ca să nu se suprapună cu ele
+  const p = t => (.05+t*.86)*100;
+  el.querySelector('.o-urma')?.setAttribute('stroke-dasharray', `${p(m).toFixed(2)} 200`);
+  const b = el.querySelector('.o-banda'); if (b) { b.setAttribute('stroke-dasharray', `${Math.max(.01,p(s)-p(j)).toFixed(2)} 200`); b.setAttribute('stroke-dashoffset', (-p(j)).toFixed(2)); }
+  el.querySelector('.o-nava')?.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${g.toFixed(2)})`);
+  el.classList.toggle('ajuns', m >= 1); el._o = [j,m,s];
+}
+function navaMuta(el, tinta, dur){
+  const din = el._o || [0,0,0]; cancelAnimationFrame(el._r);
+  if (miscareRedusa() || S.fx==='redus' || !dur) return navaPune(el, ...tinta);
+  const t0 = performance.now(), pas = now => { if (!el.isConnected) return; const k = Math.min(1,(now-t0)/dur), e = 1-Math.pow(1-k,3); navaPune(el, ...tinta.map((x,i)=>din[i]+(x-din[i])*e)); if (k<1) el._r = requestAnimationFrame(pas); };
+  el._r = requestAnimationFrame(pas);
+}
+function orbitaHTML(d){
+  const v = ['jos','mediu','sus'].map(k=>orbT(d.r[k].pct)), pct = Math.min(999,d.r.mediu.pct);
+  return `<span class="orbita"><svg viewBox="0 0 320 124" role="img" aria-label="${nf(pct,0)}% din drumul spre țintă" data-orb="${v.map(x=>x.toFixed(4)).join(',')}">
+    <defs><linearGradient id="orbG" x1="0" x2="1"><stop offset="0" stop-color="#8f86ff"/><stop offset=".6" stop-color="#7fb4ff"/><stop offset="1" stop-color="#7fe0c6"/></linearGradient><radialGradient id="orbP" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff0cf"/><stop offset=".5" stop-color="#e9b565"/><stop offset="1" stop-color="#8a5422"/></radialGradient><radialGradient id="orbA" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#d6d2ff"/><stop offset=".55" stop-color="#7a6ff0"/><stop offset="1" stop-color="#2c2570"/></radialGradient></defs>
+    <g fill="#fff">${[[58,22,.9],[96,46,.6],[141,14,1],[176,64,.6],[212,18,.7],[248,82,.9],[120,92,.6],[304,14,.8],[196,104,.7],[22,48,.6]].map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r}" opacity=".55"/>`).join('')}</g>
+    <path d="${ORB.d}" pathLength="100" class="o-drum"/><path d="${ORB.d}" pathLength="100" class="o-banda"/><path d="${ORB.d}" pathLength="100" class="o-urma" stroke="url(#orbG)"/>
+    <circle cx="30" cy="100" r="9" fill="url(#orbA)"/><g class="o-tinta"><circle cx="286" cy="44" r="22" class="o-halou"/><circle cx="286" cy="44" r="13" fill="url(#orbP)"/><ellipse cx="286" cy="44" rx="21" ry="5.5" transform="rotate(-18 286 44)"/></g>
+    <g class="o-nava"><circle r="10" class="o-lum"/><path d="M9 0L-6 -5.5L-3 0L-6 5.5Z"/></g></svg>
+    <span class="orb-et num"><span>azi</span><span>ținta: ${plei(d.tinta)} lei</span></span></span>`;
+}
+// montarea: prima dată nava pornește de la „azi” când scena ajunge pe ecran; la redesenări stă direct la locul ei
+let ORB_VAZUT = false, ORB_OBS = null;
+function montaOrbite(root=document){
+  for (const el of root.querySelectorAll('svg[data-orb]')) { if (el._o) continue; const t = el.dataset.orb.split(',').map(Number), foaie = !!el.closest('.sheet');
+    if ((ORB_VAZUT && !foaie) || miscareRedusa() || S.fx==='redus' || !window.IntersectionObserver) { navaPune(el, ...t); continue; }
+    navaPune(el,0,0,0); ORB_OBS ??= new IntersectionObserver(l => { for (const x of l) if (x.isIntersecting) { ORB_OBS.unobserve(x.target); ORB_VAZUT = true; navaMuta(x.target, x.target.dataset.orb.split(',').map(Number), 1100); } }, {threshold:.6});
+    ORB_OBS.observe(el); }
+}
 function pensieCard(){
   const poate = V && !ePCcitire() && !doarCitire(), d = pensieDate();
   if (!d) { if (!poate || !M?.planPensie || P().pensie) return '';
@@ -4214,7 +4278,7 @@ function pensieCard(){
   const m = d.r.mediu, gata = m.pct >= 100;
   return `<button class="card pens82" data-c="${A('pensieFoaie')}"><span class="row"><b class="t">Pensia mea</b><span class="sub num">până în ${d.an}</span></span>
     <span class="lbl">Spre asta mergi, în banii de azi</span><span class="hero num">≈ ${plei(m.venit)}<small>lei pe lună</small></span>
-    <span class="pbar" role="img" aria-label="${nf(Math.min(m.pct,999),0)}% din țintă"><i style="width:${Math.min(100,m.pct).toFixed(1)}%"></i></span>
+    ${orbitaHTML(d)}
     <span class="sub num">${gata?'Ești pe drum spre ținta':`${nf(m.pct,0)}% din ținta`} de ${plei(d.tinta)} lei. Între ${plei(d.r.jos.venit)} și ${plei(d.r.sus.venit)}, după cum merge piața.</span><span class="sub pmai">Ce mă apropie de țintă ›</span></button>`;
 }
 // media pusă pe lună în ultimele 3 luni, din depunerile reale de la Trading 212
@@ -4226,12 +4290,20 @@ function depusRecent(){
 function pensieFoaie(){
   const d = pensieDate(); if (!d) return; const m = d.r.mediu, dep = depusRecent(), it = (t,x) => `<div class="it" style="--k:var(--acc)"><span class="tx"><b>${t}</b><small>${x}</small></span></div>`;
   const g = m.crestereNecesara;
+  PSIM = { d, suma:d.suma };
+  const pas = 25, min = d.suma%pas || pas, max = Math.max(min+pas*4, Math.min(100000, Math.max(d.suma*3, Math.ceil(m.sumaNecesara*1.15)))), poate = !(ePCcitire()||doarCitire());
   openSheet(`${capFoaie('tinta','Pensia mea',`${d.ani} ${de(d.ani)}${d.ani===1?'an':'ani'}, până în ${d.an}`)}
-    <div class="card"><div class="lbl">Ținta</div><div class="hero num" style="font-size:var(--t5)">${plei(d.tinta)}<small>lei pe lună, în banii de azi</small></div><div class="sub num">Cere un capital de ${plei(m.capitalTinta,1000)} lei. Ai ${plei(d.total,100)} acum.</div></div>
-    <div class="lbl" style="margin:16px 0 8px">Unde ajungi cu ${S.privat?'•••':nf(d.suma,0)} lei pe lună, +${d.crestere}% pe an</div>
-    <div class="kv num">${PRATE.map(([k,r])=>`<span>La ${r}% pe an</span><span><b>${plei(d.r[k].venit)} lei pe lună</b> · capital ${plei(d.r[k].capital,1000)}</span>`).join('')}</div>
-    <div class="lbl" style="margin:16px 0 8px">${m.pct>=100?'Ești pe drum':'Ce te apropie de țintă (la 6% pe an)'}</div><div class="card grp">
-      ${it(`+100 de lei pe lună`,`adaugă cam ${plei(d.plus)} lei la venitul lunar de la pensie`)}
+    <div class="card psim"><div class="lbl" id="ps-et">Spre asta mergi, în banii de azi</div><div class="hero num" style="font-size:var(--t5);margin:4px 0 0">≈ <span id="ps-venit">${plei(m.venit)}</span><small>lei pe lună</small></div>
+      ${orbitaHTML(d)}
+      ${S.privat?'<div class="sub">Arată sumele ca să folosești cursorul.</div>':`<div class="row" style="margin-top:12px"><label class="lbl" for="ps-r">Pui pe lună</label><b class="num" id="ps-suma" aria-live="off">${nf(d.suma,0)} lei</b></div>
+      <input id="ps-r" type="range" min="${min}" max="${max}" step="${pas}" value="${d.suma}" aria-valuetext="${nf(d.suma,0)} lei pe lună" data-in="${A('pensieMuta','$val')}">
+      <div class="ps-ch"><button class="btn ghost sm" data-c="${A('pensieSari',d.suma+100)}">+100</button>${m.pct<100?`<button class="btn ghost sm" data-c="${A('pensieSari',Math.ceil(m.sumaNecesara))}">Cât cere ținta</button>`:''}<button class="btn ghost sm" id="ps-inapoi" data-c="${A('pensieSari',d.suma)}" style="visibility:hidden">Înapoi</button></div>`}
+      <div class="sub num ps-dif" id="ps-dif" aria-live="polite">${pensieDif(d,d.suma,m)}</div>
+      ${poate&&!S.privat?`<button class="btn sm" id="ps-pune" data-c="${A('pensieInPlan')}" hidden>Pune suma în plan</button>`:''}</div>
+    <div class="lbl" style="margin:16px 0 8px">După cum merge piața</div>
+    <div class="kv num">${PRATE.map(([k,r])=>`<span>La ${r}% pe an</span><span id="ps-${k}"><b>${plei(d.r[k].venit)} lei pe lună</b> · capital ${plei(d.r[k].capital,1000)}</span>`).join('')}</div>
+    <div class="sub num" style="margin-top:8px">Ținta de ${plei(d.tinta)} lei pe lună cere un capital de ${plei(m.capitalTinta,1000)} lei. Ai ${plei(d.total,100)} acum. Suma lunară crește cu ${d.crestere}% pe an.</div>
+    <div class="lbl" style="margin:16px 0 8px">${m.pct>=100?'':'Alte căi spre țintă (la 6% pe an)'}</div><div class="card grp" ${m.pct>=100?'hidden':''}>
       ${m.pct<100?it(`${plei(m.sumaNecesara)} lei pe lună, de acum`,`atinge ținta, dacă îi crești cu ${d.crestere}% pe an`):''}
       ${m.pct<100?it(g!=null?`Suma crescută cu ${nf(g,0)}% pe an`:'Doar creșterea sumei nu ajunge',g!=null?`atinge ținta pornind de la ${S.privat?'•••':nf(d.suma,0)} lei. ${g>10?'E mult pentru atâția ani: mai realist e să crești suma de câteva ori, când îți crește venitul.':''}`:'nici cu 20% pe an'):''}
       ${m.pct<100&&m.aniNecesari&&m.aniNecesari<=50?it(`${m.aniNecesari} de ani în loc de ${d.ani}`,'dacă nu schimbi nimic altceva'):''}</div>
@@ -4239,15 +4311,37 @@ function pensieFoaie(){
     <div class="sub" style="margin-top:12px;line-height:1.55">Simulare, nu promisiune. Presupune inflație de ${PINF}% pe an și că la pensie scoți 4% din capital pe an (regulă din istoricul american). Dacă inflația e mai mare, venitul real scade. Impozitele nu sunt incluse. Nu e consultanță financiară.</div>
     <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">${ePCcitire()||doarCitire()?'':`<button class="btn sm" style="margin:0" data-c="${A('pensieAjusteaza')}">Schimbă cifrele</button>`}<button class="btn ghost sm" style="margin:0" data-c="${A('closeSheet')}">Închide</button></div>`);
 }
+// Cursorul din foaie: recalculează pe loc, fără să atingă planul salvat
+let PSIM = null;
+function pensieDif(d, suma, m){
+  const x = suma-d.suma, b = d.r.mediu.venit;
+  if (!x) return `+100 de lei pe lună adaugă cam ${plei(d.plus)} lei la venitul lunar de la pensie.`;
+  return `Cu ${S.privat?'•••':nf(Math.abs(x),0)} lei ${x>0?'mai mult':'mai puțin'} pe lună ai cam <b class="${x>0?'up':'down'}">${plei(Math.abs(m.venit-b))} lei ${x>0?'în plus':'în minus'}</b> în fiecare lună de pensie: ${nf(Math.min(999,m.pct),0)}% din țintă.`;
+}
+function pensieMuta(v){
+  const d = PSIM?.d, svg = $('ps-r') && document.querySelector('.psim svg[data-orb]'); if (!d || !svg || S.privat) return;
+  v = Math.min(Math.max(Math.round(+v||0),1),100000); PSIM.suma = v;
+  const r = Object.fromEntries(PRATE.map(([k,rata])=>[k,M.planPensie({total:d.total,suma:v,ani:d.ani,tinta:d.tinta,crestere:d.crestere,rata})])), m = r.mediu;
+  $('ps-venit').textContent = plei(m.venit); $('ps-suma').textContent = nf(v,0)+' lei'; $('ps-r').setAttribute('aria-valuetext', nf(v,0)+' lei pe lună');
+  $('ps-dif').innerHTML = pensieDif(d, v, m); $('ps-et').textContent = v===d.suma ? 'Spre asta mergi, în banii de azi' : 'Aici ai ajunge, în banii de azi';
+  for (const [k] of PRATE) $('ps-'+k).innerHTML = `<b>${plei(r[k].venit)} lei pe lună</b> · capital ${plei(r[k].capital,1000)}`;
+  $('ps-inapoi').style.visibility = v===d.suma ? 'hidden' : ''; const p = $('ps-pune'); if (p) { p.hidden = v===d.suma; p.textContent = `Pune ${nf(v,0)} lei în plan`; }
+  svg.setAttribute('aria-label', `${nf(Math.min(999,m.pct),0)}% din drumul spre țintă`);
+  const ajuns = m.pct>=99.95; if (ajuns && !PSIM.ajuns) vib(); PSIM.ajuns = ajuns;
+  navaMuta(svg, [r.jos.pct,ajuns?100:m.pct,r.sus.pct].map(orbT), 180);
+}
+function pensieSari(v){ const i = $('ps-r'); if (!i) return; vib(); i.value = v; pensieMuta(v); }
+function pensieInPlan(){ const v = PSIM?.suma; if (!v || ePCcitire() || doarCitire()) return; pensieAjusteaza(v); }
 async function pensiePorneste(){
   if (!V || ePCcitire() || doarCitire()) return;
   V.profil = { ...profilUser(), suma:PENSIE0.suma, anTinta:anAzi()+PENSIE0.ani, pensie:{ tinta:PENSIE0.tinta, crestere:PENSIE0.crestere }, alerte:alerte(), sincronizat:false };
   ED = null; syncDetecteaza(); await salveazaSeif(); aplicaProfil(); vib(); render(); await sincronizeazaProfil();
 }
-function pensieAjusteaza(){
+function pensieAjusteaza(suma){
   const u = profilUser(); if (document.querySelector('.sheet.on')) closeSheet();
   ED = { ...u, ...(u.pensie ? {} : { suma:PENSIE0.suma, anTinta:anAzi()+PENSIE0.ani }), pensie: u.pensie || { tinta:PENSIE0.tinta, crestere:PENSIE0.crestere } };
-  aplicaProfil(); go('plan'); setTimeout(()=>$('ptinta')?.scrollIntoView({block:'center',behavior:miscareRedusa()?'auto':'smooth'}), 420);
+  if (+suma>0) ED.suma = Math.min(Math.max(Math.round(+suma),10),100000);
+  aplicaProfil(); go('plan'); setTimeout(()=>$(+suma>0?'psuma':'ptinta')?.scrollIntoView({block:'center',behavior:miscareRedusa()?'auto':'smooth'}), 420);
 }
 function pensieEditor(e){
   const p = e.pensie; if (!p) return `<div class="row" style="margin-top:20px"><span class="lbl">Ținta la pensie</span><button class="link" data-c="${A('setPensie','tinta',PENSIE0.tinta)}">Adaugă o țintă</button></div>`;
@@ -4299,7 +4393,7 @@ function proiectieHTML(pr){
   return `<div class="sec"><h2>Unde poți ajunge în ${n} ${de(n)}${n===1?'an':'ani'} ${q('proiectie')}</h2></div><div class="card proiectie">
     <div class="proiectie-optiuni num" role="group" aria-label="Evidențiază un scenariu">${cadre.map(([k,t,c,r],i)=>`<button type="button" class="btn ghost" style="--sc:var(${c})" aria-pressed="false" data-scenariu="${i}" data-c="${A('alegeScenariu','$el')}"><span>${t} · ${r}%</span><b>${lei(v[k][n],0)}</b></button>`).join('')}</div>
     <div style="margin-top:12px">${lineChart({series:[...cadre.map(([k,t,color,r])=>({name:`Randament ipotetic ${r}%`,short:r+'%',leg:`${r}% pe an`,v:v[k],color,w:k==='mediu'?2.4:1.4})),{name:'Capital și contribuții',short:'Fără randament',leg:'Doar depunerile',v:dep,color:'--mut',dash:1,w:1.3}],
-      x:ani.map(a=>an0+a), xfmt:a=>String(a), egal:true, privat:1, legenda:true, banda:[0,2,'--s1'], anim:'proiectie', fmt:x=>nf(x,0)+' lei', aria:'Proiecția portofoliului la orizont, în banii de azi'})}</div>
+      x:ani.map(a=>an0+a), xfmt:a=>String(a), egal:true, privat:1, legenda:true, banda:[0,2,'--s1'], anim:'proiectie', bula:i=>S.privat?'':i?`peste ${i} ${de(i)}${i===1?'an':'ani'}`:'azi', fmt:x=>nf(x,0)+' lei', aria:'Proiecția portofoliului la orizont, în banii de azi'})}</div>
     <div class="sub num" style="margin-top:8px">Pornești de la ${lei(T,0)} și adaugi ${S.privat?'•••':nf(s,0)} ${de(s)}lei pe lună${g?`, cu ${nf(g,0)}% mai mult în fiecare an`:''}. În ${n} ${de(n)}${n===1?'an':'ani'}, cu tot cu ce ai acum, pui în total ${lei(dep.at(-1),0)} (linia punctată).</div>
     <div class="sub">Toate sumele sunt în banii de azi, cu inflație de ${PINF}% pe an, la fel ca la „Pensia mea”. Banda arată rezultatul între ${PRATE[0][1]}% și ${PRATE[2][1]}% pe an. Sunt ipoteze, nu promisiuni, fără taxe și comisioane.</div></div>`;
 }
@@ -6489,6 +6583,7 @@ const CMD = Object.freeze(Object.assign(Object.create(null), {
   cautare, cautaAlege, ideeDeschide, comutaAuto, actualizeazaAnaliza, copiazaWorkflow, go, termen, detaliu, deschideDetaliu, closeSheet, reincarca, actualizeaza, ruleaza, salveaza, raport, reincarcaRaport, verificare, vib,
   deblocheaza, deblocheazaAmprenta, uitatParola, stergeSeif, schimbaParola, aratăCheia, cheieNoua, cheieExistenta,
   activeazaAmprenta, dezactiveazaAmprenta, deconecteaza, copiaza, importJurnal, exportJurnal, jurnalTot, stergeJ, notaJurnal,
+  pensieMuta, pensieSari, pensieInPlan,
   adaugaAlerta, stergeAlerta, sincronizeazaProfil, salveazaProfil, planFacut, extrasLunar, salveazaExtrasLunar, glosar, refuzuri, decideETF, comutaPlan, comutaEtfToate, arataVerdict,
   deschideLectie, arataModul, quiz, cautaTermen, deschideSect, gxConcentrare, avErr,
   blocheazaAcum, blocheazaAnim, enterDeblocheaza, setCont, setPerioada, hartaRest, laboratorT212, t212Dom, t212Metoda, drepturiAutor, confirmaOprire, opresteUrgenta, pasiOprire, pornesteDinNou, alarmeVazute, activitateConfirmata, codConfirmat, pazaDetalii, t212Verificat, comutaPrivat, setViz, setSort, setTema, comutaPas,

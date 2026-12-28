@@ -2579,3 +2579,41 @@ button.pens82{cursor:pointer}
 @container (min-width:36px) and (max-width:64px){.tmap2 .mic .tm-av:not(:only-child){display:none}}
 .cel-plan-head>.link{justify-self:start}
 @media(max-width:420px){#v .cel-home .erou .ritm-banda{width:calc(100% - 16px);margin-inline:8px;padding-inline:10px}.rb-bare{gap:4px}}
+
+/* v0.85: pensia ca o călătorie */
+.orbita{display:block;margin:8px 0 12px}
+.orbita svg{display:block;width:100%;height:auto;max-height:190px;border-radius:var(--r3);background:radial-gradient(ellipse at 88% 20%,#5a3f1f66,transparent 45%),radial-gradient(ellipse at 10% 90%,#38308a77,transparent 50%),linear-gradient(160deg,#141b33,#0b1020);box-shadow:inset 0 0 0 1px #b1c1fa22}
+.orbita path{fill:none;stroke-linecap:round}
+.o-drum{stroke:#b9c3ee;stroke-opacity:.45;stroke-width:1.4;stroke-dasharray:.4 2.4}
+.o-banda{stroke:#8fa0ff;stroke-opacity:.28;stroke-width:9}
+.o-urma{stroke-width:3.2}
+.o-nava path{fill:#fff!important}.o-lum{fill:#a9b6ff;opacity:.28}
+.o-tinta ellipse{fill:none;stroke:#f2d6a2;stroke-width:1.6;opacity:.85}.o-halou{fill:#f0c070;opacity:.12;transition:opacity var(--v3) var(--ease)}
+.ajuns .o-halou{opacity:.42}
+.orb-et{display:flex;justify-content:space-between;margin-top:6px;font-size:var(--t1);color:var(--ink2)}
+.pens82>.orbita{display:block}
+.psim input[type=range]{width:100%}
+.ps-ch{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.ps-ch .btn{margin:0;width:auto}
+.ps-dif{margin-top:12px;line-height:1.5;min-height:3em}.psim #ps-pune{margin-top:12px;width:auto}
+/* eticheta de lângă deget */
+.chart{position:relative}
+.bula{position:absolute;left:0;top:0;z-index:2;padding:4px 8px;border-radius:var(--r1);background:var(--ink);color:var(--bg);font-size:var(--t1);font-weight:700;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity var(--v1) var(--ease)}
+.chart .bula{animation:none!important}.bula.on{opacity:1}
+.erou .bula{background:#eef0ff;color:#12172b}
+/* luna încheiată */
+.fest{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:24px;pointer-events:none;opacity:0;transition:opacity var(--v2) var(--ease);background:radial-gradient(circle at 50% 46%,#0a0e1fd9,#0a0e1f8c 60%,#0a0e1f40)}
+.fest.on{opacity:1}
+.fest-c{display:grid;justify-items:center;gap:8px;max-width:320px;padding:24px;border-radius:var(--r4);background:linear-gradient(155deg,#1b2442,#0f1529);border:1px solid #b9c3ee3d;color:#f4f2ff;text-align:center;box-shadow:var(--sh3);transform:scale(.94);transition:transform var(--v3) var(--ease)}
+.fest.on .fest-c{transform:none}
+.fest-c svg{width:120px;height:120px}.fest-c small{color:#cdd4f0;font-size:var(--t2);line-height:1.5}.fest-t{font:var(--titlu)}
+.f-fund,.f-inel,.f-bifa{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.f-fund{stroke:#ffffff1f;stroke-width:5}.f-inel{stroke:#8be2c4;stroke-width:5;stroke-dasharray:100 200}.f-bifa{stroke:#fff;stroke-width:5;stroke-dasharray:100 200}
+.f-sc{fill:#f3cf8f}
+.fest.on .f-inel{animation:fTras .9s var(--ease) both}.fest.on .f-bifa{animation:fTras var(--v3) .75s var(--ease) both}
+.fest.on .f-sc{animation:fSc .8s calc(.8s + var(--i) * 12ms) var(--ease) both}
+@keyframes fTras{from{stroke-dasharray:0 200}}
+@keyframes fSc{from{opacity:0;transform:translateY(22px)}60%{opacity:1}to{opacity:.75;transform:none}}
+@media(prefers-reduced-motion:reduce){.fest,.fest-c,.bula{transition:none}.fest.on .f-inel,.fest.on .f-bifa,.fest.on .f-sc{animation:none}}
+html.fx-redus .fest.on .f-inel,html.fx-redus .fest.on .f-bifa,html.fx-redus .fest.on .f-sc{animation:none}
+@media(max-width:700px){.cel-plan-head::after{display:none}}
+.psim~.kv>span:nth-child(odd){white-space:nowrap}

@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.85.0';
+const APP_VER = '0.86.0';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -2627,7 +2627,7 @@ function lunaFest(investit, aprox, nota=''){
 }
 function festProgram(){
   if (festProgram.t || VIEW!=='azi' || !V || !SNAP || SNAP.demo || S.lunaFest===LUNA() || ePCcitire() || doarCitire()) return;
-  festProgram.t = setTimeout(()=>{ festProgram.t = 0; if (VIEW!=='azi' || !V || !SNAP || SHEET_ON() || document.hidden || !planDateComplete() || dateVechi() || S.lunaFest===LUNA()) return;
+  festProgram.t = setTimeout(()=>{ festProgram.t = 0; if (VIEW!=='azi' || !V || !SNAP || SHEET_ON() || POV || document.hidden || !planDateComplete() || dateVechi() || S.lunaFest===LUNA()) return;
     const p = progresPlanLunar(), ac = lunaAcoperita(); if (!p.complet && !ac) return;
     S.lunaFest = LUNA(); save(); lunaFest(ac ? ac.investit : p.investit, !!ac); }, 1800);
 }
@@ -3212,9 +3212,81 @@ function ecranePoveste(){
   e.push({ cls:'p-fa', eti:'Ce faci azi', titlu: esc(c.titlu), corp: c.text ? `<p>${link(c.text)}</p>` : '', act: c.acts[0] ? `<button class="btn pov-act" data-c="${esc(JSON.stringify(c.acts[0][1]))}">${esc(c.acts[0][0])}</button>` : '' });
   return e;
 }
-function poveste(){
-  if (POV) return; const E = ecranePoveste(); if (!E.length) return;
-  const el = document.createElement('div'); el.className = 'poveste'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true'); el.setAttribute('aria-label','Raportul ca poveste');
+// ===== v0.86: anul tău, ca poveste =====
+// Se vede din 20 decembrie până la 31 ianuarie. Câștigul vine din bilanțul banilor (depunerile reale față de valoarea conturilor), nu din
+// evoluția reconstituită, care nu vede pozițiile închise. Ce nu se poate susține cu date nu primește ecran.
+function anulPovestii(){ const z = ziBucuresti(), y = +z.slice(0,4); return z.slice(5) >= '12-20' ? y : z.slice(5,7) === '01' ? y-1 : null; }
+function dateAn(an){
+  if (!SNAP?.pozitii?.length || SNAP.demo) return null;
+  const azi = ziBucuresti(), cap = `${an}-12-31`, trecut = azi > cap, b = bilantBani(), r = { an, trecut, pana: trecut ? cap : azi };
+  // banii: numai dacă toate conturile au depunerile complete
+  if (b?.toate && b.total) {
+    const flux = b.conturi.flatMap(c=>c.flux).filter(x=>x.data<=cap && Number.isFinite(x.lei)).sort((x,y)=>x.data.localeCompare(y.data));
+    // în ianuarie, valoarea e cea salvată la ultima analiză din an (pozițiile), plus numerarul de acum
+    const salvat = trecut ? (IST||[]).filter(x=>x.azi<=cap && x.azi>=`${an}-12-15` && Number.isFinite(x.totalRON)).at(-1) : null;
+    const cash = b.conturi.reduce((s,c)=>s+(c.cash||0),0), val = trecut ? (salvat ? salvat.totalRON+cash : null) : b.total.valoare;
+    if (flux.length && val != null) {
+      const dinAn = flux.filter(x=>x.data>=`${an}-01-01`), pus = flux.reduce((s,x)=>s+x.lei,0);
+      r.bani = { flux, dinAn, pus, pusAn: dinAn.reduce((s,x)=>s+x.lei,0), valoare: val, castig: val-pus, dela: flux[0].data };
+      const luni = Array(12).fill(0); for (const x of dinAn) luni[+x.data.slice(5,7)-1] += x.lei; r.luni = { v: luni, real: true };
+      // aceleași depuneri, fiecare în reper în ziua ei. Ce ai depus înainte de prima zi cu preț intră la prețul acelei zile; dacă e mult, nu comparăm.
+      const ev = SNAP.evolutie, sf = ev?.d ? ev.d.findLastIndex((d,i)=>d<=cap && ev.vw?.[i]>0) : -1, i0 = ev?.vw ? ev.vw.findIndex(x=>x>0) : -1;
+      if (sf > 0 && i0 >= 0) { const vechi = flux.filter(x=>x.data<ev.d[i0]).reduce((s,x)=>s+x.lei,0); let u = 0;
+        for (const x of flux) { let i = ev.d.findIndex((d,k)=>d>=x.data && ev.vw[k]>0); if (i<0 || i>sf) i = sf; u += x.lei/ev.vw[i]; }
+        if (pus > 0 && vechi <= pus*.25) r.reper = { nume: RP(), valoare: u*ev.vw[sf], vechi, dinZiua: ev.d[i0] }; }
+    }
+  }
+  if (!r.luni) { const l = (Array.isArray(SNAP.ritmInvestitii)?SNAP.ritmInvestitii:[]).filter(x=>x.luna?.startsWith(an+'-') && x.investit>0); if (l.length) { const v = Array(12).fill(0); for (const x of l) v[+x.luna.slice(5)-1] = x.investit; r.luni = { v, real:false }; } }
+  // ce a mers și ce nu: pe fiecare companie, câștigul pozițiilor de acum plus ce ai încasat din vânzările anului
+  const per = new Map(), pune = (s,k,v) => { const o = per.get(s) || { s, deschis:0, vandut:0 }; o[k] += v; per.set(s,o); };
+  for (const p of SNAP.pozitii) if (!p.virtual && !p.deVerificat && Number.isFinite(p.pnlRON)) pune(p.symbol,'deschis',p.pnlRON);
+  const tz = (SNAP.raportAnual?._detalii?.tranzactii||[]).filter(t=>String(t.d).startsWith(String(an)) && Number.isFinite(t.l));
+  for (const t of tz) pune(t.s || 'altele','vandut',t.l);
+  const l = [...per.values()].map(o=>({...o, lei:o.deschis+o.vandut})); r.sus = l.filter(x=>x.lei>=1).sort((x,y)=>y.lei-x.lei).slice(0,3); r.jos = l.filter(x=>x.lei<=-1).sort((x,y)=>x.lei-y.lei).slice(0,3);
+  const ra = SNAP.raportAnual?.[an]; r.vanzari = tz.length ? { n: tz.length, net: tz.reduce((s,t)=>s+t.l,0) } : null; r.dividende = ra?.divNet > 0 ? ra.divNet : null;
+  return r;
+}
+function ecraneAn(an){
+  const r = dateAn(an); if (!r) return []; const e = [], L = x => S.privat ? '•••' : nf(x,0), sL = x => S.privat ? '•••' : sg(x,0), pr = P(), b = r.bani, rand = (t,c) => `<div class="pov-t4">${t.filter(Boolean).map(([x,y,z,k])=>`<div><small>${esc(x)}</small><b class="num ${k||''}">${esc(y)}</b>${z?`<span class="num">${esc(z)}</span>`:''}</div>`).join('')}</div>${c||''}`;
+  const eti = `Anul ${an}`, luniPuse = r.luni ? r.luni.v.filter(x=>x>0).length : 0;
+  if (b) e.push({ cls:'p-an', eti, titlu: b.castig >= 0 ? 'Banii tăi au crescut.' : 'Ești puțin sub ce ai pus.', cifra:`<span class="${b.castig>=0?'pos':'neg'}">${sL(b.castig)}<small> lei</small></span>`,
+    corp: `<p>Câștigul tău real, de la primul depozit, din ${esc(lunaRo(b.dela))}: cu vânzări, comisioane, dividende și curs valutar.</p>` + rand([[`Ai pus în ${an}`, L(b.pusAn)+' lei'],['Ai pus în total', L(b.pus)+' lei'],[r.trecut?'Valoarea la final de an':'Valoarea acum', L(b.valoare)+' lei'],r.dividende?['Dividende în '+an,'+'+L(r.dividende)+' lei','','pos']:r.vanzari?['Din vânzări în '+an,sL(r.vanzari.net)+' lei','',r.vanzari.net>=0?'pos':'neg']:['Companii și fonduri',String(SNAP.pozitii.filter(p=>!p.virtual).length)]]) });
+  if (luniPuse) { const v = r.luni.v, mx = Math.max(...v,1), im = v.indexOf(Math.max(...v)), tot = v.reduce((x,y)=>x+Math.max(0,y),0), parte = v[im]/tot*100;
+    e.push({ cls:'p-ritm', eti:'Ritmul', titlu: `${r.luni.real?'Ai depus bani':'Ai cumpărat'} în ${luniPuse} ${luniPuse===1?'lună':'luni'} din 12.`,
+      corp: `<div class="pov-luni" role="img" aria-label="Sumele pe luni">${v.map((x,i)=>`<span class="${i===im?'max':''}"><small class="num">${x>0&&(i===im||x>=mx*.12)?(S.privat?'•':x>=1000?nf(x/1000,1)+'k':nf(x,0)):''}</small><i style="--h:${x>0?Math.max(3,x/mx*100).toFixed(1):0}%;--i:${i}"></i><em>${LUNI_RO[i][0].toUpperCase()}</em></span>`).join('')}</div>
+        <p>${parte>=40?`${LUNI_RO[im][0].toUpperCase()+LUNI_RO[im].slice(1)} a adus ${nf(parte,0)}% din banii anului. Sumele egale, lună de lună, te feresc de o intrare într-un moment prost.`:`Cea mai bună lună: ${LUNI_RO[im]}, cu ${L(v[im])} lei. Banii puși constant contează mai mult decât momentul.`}</p>` }); }
+  if (b && r.reper) { const d = b.valoare-r.reper.valoare, mx = Math.max(b.valoare,r.reper.valoare,1), egal = Math.abs(d) < b.valoare*.01;
+    e.push({ cls:'p-reper', eti:`Față de ${r.reper.nume}`, titlu: egal ? `Ești la egalitate cu ${esc(r.reper.nume)}.` : d>0 ? `Ai cu ${L(d)} lei mai mult decât cu ${esc(r.reper.nume)}.` : `Cu ${esc(r.reper.nume)} aveai cu ${L(-d)} lei mai mult.`,
+      corp: `<div class="pov-bare-h an"><div><span>Tu</span><i style="--w:${(b.valoare/mx*100).toFixed(1)}%"></i><b class="num">${L(b.valoare)} lei</b></div><div class="rep"><span>${esc(r.reper.nume)}</span><i style="--w:${(r.reper.valoare/mx*100).toFixed(1)}%"></i><b class="num">${L(r.reper.valoare)} lei</b></div></div>
+        <p>Aceleași depuneri, în aceleași zile, toate în ${esc(r.reper.nume)}. ${egal||d>0?'Un an e prea puțin ca să spună dacă alegerile tale bat piața.':'Un an e prea puțin pentru o concluzie, dar e motivul pentru care banii noi merg întâi în fond.'}</p>
+        ${r.reper.vechi>0?`<p class="pov-not">Simulare fără comisioane. Cei ${L(r.reper.vechi)} lei depuși înainte de ${esc(ziRo(r.reper.dinZiua))} sunt socotiți la prețul de atunci.</p>`:'<p class="pov-not">Simulare, fără comisioane.</p>'}` }); }
+  if (r.sus.length || r.jos.length) { const li = (x,k) => { const p = pozDupa(x.s), n = String(x.s).startsWith('#')||x.s==='altele' ? 'Poziție închisă' : x.s.replace(/\..*$/,''), et = x.deschis && x.vandut ? 'deținută și vândută parțial' : x.vandut ? 'vândută' : 'încă o ai';
+      return `<li class="${k}">${p?avatar(p,'pov-av'):`<span class="av sic2 pov-av" style="--c:var(--acc)">${esc(n.slice(0,4))}</span>`}<span class="nm"><b>${esc(n)}</b><small>${et}</small></span><span class="vl num"><b>${sL(x.lei)} lei</b></span></li>`; };
+    const t = r.sus[0], j = r.jos[0], nm = x => String(x.s).startsWith('#')||x.s==='altele'?'o poziție închisă':esc(x.s.replace(/\..*$/,''));
+    e.push({ cls:'p-dec', eti:'Ce a mers, ce nu', titlu: t && j ? `${nm(t)} a dus greul. ${nm(j)[0].toUpperCase()+nm(j).slice(1)} a tras în jos.` : t ? `${nm(t)} a dus greul.` : `${nm(j)} a tras cel mai mult în jos.`,
+      corp: `<ul class="pov-rand">${r.sus.map(x=>li(x,'sus')).join('')}${r.jos.slice(0,2).map(x=>li(x,'jos')).join('')}</ul><p class="pov-not">Câștigul de la cumpărare, plus vânzările din ${an}.${r.trecut?' Cifrele pozițiilor sunt cele de acum.':''}</p>` }); }
+  const d = pensieDate();
+  if (d) { const stop = M.planPensie({ total:d.total, suma:0, ani:d.ani, tinta:d.tinta, crestere:0, rata:6 });
+    e.push({ cls:'p-pens', eti:'Drumul spre pensie', titlu: `Banii de până acum înseamnă cam ${plei(stop.venit)} lei pe lună la pensie.`,
+      corp: `${orbitaHTML(d)}<p>Atât ai avea dacă te-ai opri azi. Dacă ții planul de ${L(d.suma)} lei pe lună, ajungi la cam <b>${plei(d.r.mediu.venit)} lei</b>. Diferența o fac lunile care urmează.</p><p class="pov-not">În banii de azi, la 6% pe an. Simulare, nu promisiune.</p>` }); }
+  // anul care vine: cel mult trei lucruri, din planul tău
+  const etf = SNAP.pozitii.filter(p=>p.etf).reduce((s,p)=>s+p.pondere,0), sec = Object.entries(SNAP.teme||{}).filter(([n])=>!n.startsWith('ETF')&&n!=='Altele').sort((x,y)=>y[1]-x[1])[0], cr = pr.pensie?.crestere||0, nou = Math.round(pr.contributieTipica*(1+cr/100)), f = [];
+  if (cr>0) f.push(['calendar',`Din ianuarie, ${L(pr.contributieTipica)} devin ${L(nou)} lei pe lună`,`creșterea de ${cr}% pe an din planul tău; o schimbi din Plan`]);
+  if (etf < pr.tintaETF-2) f.push(['glob',`ETF de la ${nf(etf,0)}% spre ${nf(pr.tintaETF,0)}%`,'banii noi merg întâi aici']);
+  if (sec && sec[1] > pr.maxTema) f.push(['alerta',`${sec[0]}: ${nf(sec[1],0)}%, plafonul e ${nf(pr.maxTema,0)}%`,'nu vinzi, doar nu mai adaugi']);
+  if (f.length < 3) f.push(['bifa','O cumpărare pe lună, în plan','și orice ar face piața în ziua aceea']);
+  e.push({ cls:'p-viitor', eti:`Pentru ${an+1}`, titlu: f.length===1?'Un singur lucru.':`${f.length===2?'Două':'Trei'} lucruri, nu mai multe.`, corp:`<ul class="pov-rand">${f.map(([i,t,x])=>`<li class="fa"><span class="tic">${ic(i)}</span><span class="nm"><b>${esc(t)}</b><small>${esc(x)}</small></span></li>`).join('')}</ul>`, act:`<button class="btn pov-act" data-c="${A('go','plan')}">Vezi planul</button>` });
+  return e;
+}
+function anCard(){
+  const an = anulPovestii(); if (!an) return ''; const r = dateAn(an); if (!r || !(r.bani || r.luni)) return '';
+  return `<button class="card ancard" data-c="${A('anPoveste')}"><span class="an-nr num" aria-hidden="true">${an}</span><span class="tx"><b>Anul tău ${an}</b><small>${r.bani?`${S.privat?'•••':sg(r.bani.castig,0)} lei câștig real, pe scurt`:'Pe scurt, din datele tale'}</small></span><span class="an-p">${ic('play')}</span></button>`;
+}
+function anPoveste(){ const an = anulPovestii(); if (an) povesteDeschide(ecraneAn(an), `Anul ${an}, pe scurt`); }
+function poveste(){ povesteDeschide(ecranePoveste(), 'Raportul ca poveste'); }
+function povesteDeschide(E, eticheta){
+  if (POV || !E.length) return;
+  const el = document.createElement('div'); el.className = 'poveste'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true'); el.setAttribute('aria-label',eticheta);
   POV = { el, E, i: 0, t: null };
   el.innerHTML = `<div class="pov-bg" aria-hidden="true"></div><div class="pov-bare">${E.map(()=>'<span><i></i></span>').join('')}</div>
     <div class="pov-cap">${LOGO('pov-logo', false)}<b>Analist</b><button class="pov-x" aria-label="Închide"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pov-scena"></div>
@@ -3230,6 +3302,7 @@ function povArata(){
   P.el.querySelectorAll('.pov-bare span').forEach((b,k)=>{ b.className = k<P.i ? 'gata' : k===P.i ? 'acum' : ''; });
   P.el.querySelector('.pov-scena').innerHTML = `<div class="pov-ecran ${x.cls}"><div class="pov-eti">${esc(x.eti)}</div><h2>${x.titlu}</h2>
     ${x.cifra?`<div class="pov-cifra num">${x.cifra}</div>`:''}${x.corp||''}${x.act||''}</div>`;
+  montaOrbite(P.el);
   // ecranele cu mai mult text stau mai mult: 6 s + ~1 s la fiecare 120 de caractere
   const durata = Math.min(16000, 6000 + Math.round((P.el.querySelector('.pov-ecran').textContent.length)/120)*1000);
   P.el.style.setProperty('--dur', durata+'ms');
@@ -3296,7 +3369,7 @@ function vAzi(){
     <h3>${esc(c.titlu)}</h3>${c.text?`<p>${link(c.text)}</p>`:''}
     ${c.acts.length?`<div class="acts">${c.acts.map((a,i)=>`<button class="btn sm ${i?'ghost':''}" data-c="${esc(JSON.stringify(a[1]))}">${esc(a[0])}</button>`).join('')}</div>`:''}
     ${c.extra?`<div class="sub" style="margin-top:8px">și încă ${c.extra} ${c.extra===1?'semnal':'semnale'} mai jos</div>`:''}${randuri}</div>`;
-  h += pensieCard();
+  h += pensieCard() + anCard();
   // 5) Raportul de dimineață
   if (RAP || RAP_STARE) {
     const linii = (RAP || '').split('\n'), i = linii.findIndex(l=>/^##\s+Pe scurt/i.test(l)), puncte = [];
@@ -6583,7 +6656,7 @@ const CMD = Object.freeze(Object.assign(Object.create(null), {
   cautare, cautaAlege, ideeDeschide, comutaAuto, actualizeazaAnaliza, copiazaWorkflow, go, termen, detaliu, deschideDetaliu, closeSheet, reincarca, actualizeaza, ruleaza, salveaza, raport, reincarcaRaport, verificare, vib,
   deblocheaza, deblocheazaAmprenta, uitatParola, stergeSeif, schimbaParola, aratăCheia, cheieNoua, cheieExistenta,
   activeazaAmprenta, dezactiveazaAmprenta, deconecteaza, copiaza, importJurnal, exportJurnal, jurnalTot, stergeJ, notaJurnal,
-  pensieMuta, pensieSari, pensieInPlan,
+  pensieMuta, pensieSari, pensieInPlan, anPoveste,
   adaugaAlerta, stergeAlerta, sincronizeazaProfil, salveazaProfil, planFacut, extrasLunar, salveazaExtrasLunar, glosar, refuzuri, decideETF, comutaPlan, comutaEtfToate, arataVerdict,
   deschideLectie, arataModul, quiz, cautaTermen, deschideSect, gxConcentrare, avErr,
   blocheazaAcum, blocheazaAnim, enterDeblocheaza, setCont, setPerioada, hartaRest, laboratorT212, t212Dom, t212Metoda, drepturiAutor, confirmaOprire, opresteUrgenta, pasiOprire, pornesteDinNou, alarmeVazute, activitateConfirmata, codConfirmat, pazaDetalii, t212Verificat, comutaPrivat, setViz, setSort, setTema, comutaPas,

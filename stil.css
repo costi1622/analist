@@ -2617,3 +2617,26 @@ button.pens82{cursor:pointer}
 html.fx-redus .fest.on .f-inel,html.fx-redus .fest.on .f-bifa,html.fx-redus .fest.on .f-sc{animation:none}
 @media(max-width:700px){.cel-plan-head::after{display:none}}
 .psim~.kv>span:nth-child(odd){white-space:nowrap}
+
+/* v0.86: anul tău */
+#v .card.ancard{display:flex;align-items:center;gap:16px;width:100%;text-align:left;font:inherit;color:#f4f2ff;cursor:pointer;overflow:hidden;position:relative;border-color:#b9c3ee3d;background:linear-gradient(100deg,#191338e0,#1a2450a6 60%,#12172bb8),#12172b url(nebuloasa-celesta.webp) 60% 40%/cover!important}
+.ancard .tx{flex:1;min-width:0;display:grid;gap:4px}.ancard .tx b{font:var(--titlu)}.ancard small{color:#dcdff2;font-size:var(--t2)}
+.an-nr{font:700 var(--t4)/1 var(--fd);padding:12px 8px;border-radius:var(--r2);background:#ffffff1a;border:1px solid #ffffff24;color:#f3cf8f}
+.an-p{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:50%;background:#ffffff24}.an-p .ico{stroke:#fff}
+.pov-cifra small{font-size:.38em;letter-spacing:0}
+.pov-luni{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px;height:190px;margin-top:22px}
+.pov-luni span{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:5px;min-width:0;height:100%}
+.pov-luni small{font-size:var(--t1);line-height:1;color:#dfe4ec;letter-spacing:-.03em;white-space:nowrap}
+.pov-luni i{display:block;width:100%;height:calc(var(--h) * .78);flex:none;max-height:148px;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,#b9a8ff,#5a63c9);transform-origin:bottom;animation:povUrca .7s calc(.25s + var(--i) * 45ms) var(--ease) both}
+.pov-luni .max i{background:linear-gradient(180deg,#f8d79c,#c98a3d)}
+.pov-luni em{font-style:normal;font-size:var(--t1);line-height:1;color:#b9c3d1}
+@keyframes povUrca{from{transform:scaleY(0)}}
+.pov-bare-h.an>div{grid-template-columns:4em 1fr auto}.pov-bare-h.an .rep i{background:linear-gradient(90deg,#c98a3d,#f8d79c)}
+.pov-rand li.fa .tic{color:#f3cf8f;flex:none}.pov-rand li.fa .nm small{white-space:normal}.pov-rand li.fa .nm b{line-height:1.3}
+.pov-ecran .orbita{margin-top:18px}.pov-ecran .orb-et{color:#dfe4ec}
+html.fx-redus .pov-luni i{animation:none}
+/* povestea e mereu noaptea: culorile ei nu urmează tema deschisă */
+.poveste{--pos:#6ee7a0;--neg:#ff8fa3;--warn:#f5c27a;--ink:#f4f2ff;--ink2:#dfe4ec;--mut:#b9c3d1;--panel:#121b31;--panel2:#192642;--acc:#9a8cff;color-scheme:dark}
+.pov-rand li.fa{--k:#f3cf8f}
+.pov-rand li.fa .tic{width:44px;height:44px;display:grid;place-items:center;border-radius:var(--r2);background:#f3cf8f24;border:1px solid #f3cf8f55}
+.pov-rand li.fa .tic .ico{width:22px;height:22px;stroke:#f3cf8f;opacity:1}.pov-rand li.fa .tic .ico .f{fill:#f3cf8f;opacity:.3}

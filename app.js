@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.84.0';
+const APP_VER = '0.84.1';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -2376,6 +2376,15 @@ function progresPlanLunar(plan = SNAP?.planuri?.[sumaPlan()] || []){
   return {confirmat:investit ?? 0, investit, ramasSuma:ramas, complet:ramas===0 && buget>0, dinExtras, surse, data,
     ramas:ramas===null ? [] : plan};
 }
+// v0.84.1: fără total confirmat, dar cu cumpărări estimate clar peste buget (marjă de 10% pentru curs), luna e acoperită:
+// nu mai cerem confirmarea ca și cum n-am ști nimic. Suma rămâne marcată „aproximativ” și se poate confirma din extrase.
+function lunaAcoperita(){
+  if (!M?.istoricRitmInvestitii || SNAP.demo || !planDateComplete() || progresPlanLunar().ramasSuma!==null) return null;
+  const d = dateRitmAcasa().luni.at(-1);
+  return d.luna===LUNA() && d.buget>0 && d.investit>=d.buget*1.1 ? {investit:d.investit, buget:d.buget} : null;
+}
+const lunaViitoare = () => LUNI_RO[+ziBucuresti().slice(5,7)%12];
+const textAcoperita = x => `Ai investit aproximativ ${S.privat?'•••':nf(x.investit,0)} lei, peste bugetul de ${S.privat?'•••':nf(x.buget,0)}. Următoarea cumpărare vine în ${lunaViitoare()}.`;
 function extrasLunar(){
   if (!V || doarCitire() || SNAP.demo) return;
   const vechi = V.totalExtras?.data?.startsWith(LUNA()+'-') ? V.totalExtras.lei : null;
@@ -2454,15 +2463,15 @@ function continutRitm(d,curenta){
 function ritmBanda(){
   if (!M?.istoricRitmInvestitii) return '';
   const {luni} = dateRitmAcasa(), d = luni.at(-1), p = ritmProcent(d);
-  const buget = d.buget || 0, mx = Math.max(...luni.map(x=>x.investit||0), buget, 1), facute = luni.filter(x=>ritmProcent(x)>=100).length;
+  const buget = d.buget || 0, mx = Math.max(Math.min(Math.max(...luni.map(x=>x.investit||0)), buget>0 ? buget*2.5 : Infinity), buget, 1), stiute = luni.filter(x=>x.buget>0).length, facute = luni.filter(x=>ritmProcent(x)>=100).length;
   const stare = p==null ? ['','Fără buget setat'] : p>=100 ? ['ok','Buget acoperit'] : d.investit>0 ? ['sub',`Mai ai ${S.privat?'•••':nf(ritmRamas(d),0)+' lei'}`] : ['sub','Încă nimic luna asta'];
   const k = v => v >= 1000 ? nf(v/1000, v%1000 ? 1 : 0)+'k' : nf(v,0); // sumă scurtă deasupra barei
   // v0.76: fiecare bară are suma deasupra și inițiala lunii dedesubt; linia punctată e bugetul lunar
   return `<button type="button" class="ritm-banda" data-c="${A('go','plan')}" aria-label="Ritmul investițiilor, ultimele 12 luni. ${esc(stare[1])}. Deschide planul.">
-    <span class="rb-cap"><b>Ritmul investițiilor</b><small>${facute} din 12 luni cu bugetul acoperit</small></span>
-    <span class="rb-graf" aria-hidden="true">${buget>0?`<span class="rb-buget" style="--b:${(buget/mx).toFixed(3)}"><em>buget ${S.privat?'•••':k(buget)}</em></span>`:''}
-      <span class="rb-bare">${luni.map((x,i)=>{ const v = x.investit, h = v>0 ? Math.max(4, v/mx*100) : 0, st = x===d ? 'acum' : ritmProcent(x)>=100 ? 'ok' : v>0 && ritmProcent(x)==null ? 'nec' : v>0 ? 'sub' : 'gol'; // nec = fără buget cunoscut pentru luna aceea
-        return `<span class="rb-c ${st}" style="--i:${i}"><small class="num">${v>0 ? (S.privat?'•':k(v)) : x.investit==null ? '' : '0'}</small><i style="--h:${h.toFixed(1)}%"></i><em>${esc(ritmLunaNume(x.luna).slice(0,1))}</em></span>`; }).join('')}</span></span>
+    <span class="rb-cap"><b>Ritmul investițiilor</b><small>${stiute>1?`${facute} din ${stiute} luni cu bugetul acoperit`:'Ultimele 12 luni'}${buget>0?` · linia: ${S.privat?'•••':nf(buget,0)} lei`:''}</small></span>
+    <span class="rb-graf" aria-hidden="true">${buget>0?`<span class="rb-buget" style="--b:${(buget/mx).toFixed(3)}"></span>`:''}
+      <span class="rb-bare">${luni.map((x,i)=>{ const v = x.investit, h = v>0 ? Math.min(100, Math.max(4, v/mx*100)) : 0, st = x===d ? 'acum' : ritmProcent(x)>=100 ? 'ok' : v>0 && ritmProcent(x)==null ? 'nec' : v>0 ? 'sub' : 'gol'; // nec = fără buget cunoscut pentru luna aceea
+        return `<span class="rb-c ${st}${v>mx*1.01?' taiat':''}" style="--i:${i}"><small class="num">${v>0 ? (S.privat?'•':k(v)) : x.investit==null ? '' : '0'}</small><i style="--h:${h.toFixed(1)}%"></i><em>${esc(ritmLunaNume(x.luna).slice(0,1))}</em></span>`; }).join('')}</span></span>
     <span class="rb-jos"><span><small>${esc(ritmLunaNume(d.luna))}${d.estimat?' · estimat':''}</small><b class="num">${d.investit==null?'–':S.privat?'•••':nf(d.investit,0)}${d.buget>0?` <em>din ${S.privat?'•••':nf(d.buget,0)} lei</em>`:''}</b></span><span class="rb-st ${stare[0]}">${esc(stare[1])}</span>${ic('chev')}</span>
   </button>`;
 }
@@ -2586,6 +2595,8 @@ function ceFac(){
   if (op) return {k:'--opor', tag:'Oportunitate', titlu:`${op.symbol} e mai ieftină decât de obicei`, text:op.oportunitate, acts:[[`Vezi ${op.symbol}`,['detaliu',op.symbol]]]};
   const rez = SNAP.pozitii.filter(p=>p.rezultate && (Date.parse(p.rezultate)-Date.parse(azi))/864e5 <= 2 && p.rezultate>=azi);
   if (rez.length) return {k:'--asteapta', tag:'Atenție', titlu:`Rezultate trimestriale: ${rez.map(p=>p.symbol).join(', ')}`, text:'Sunt posibile mișcări mari. Nu cumpăra înainte de rezultate.', acts:[]};
+  const acop = !complet && !lunaBifata(LUNA()) && lunaAcoperita();
+  if (acop) return {k:'--pos', tag:'Luna e acoperită', luna:true, titlu:'Nimic de cumpărat acum', text:textAcoperita(acop), acts:[]};
   // v0.84: cu cumpărările neconfirmate nu spunem „Totul e pe plan”
   if (ramasSuma===null && !complet && !lunaBifata(LUNA())) return {k:'--asteapta', tag:'De confirmat', luna:true, titlu:'Confirmă cumpărările lunii', text:'Ca să știu cât a mai rămas de investit.',
     acts: ePCcitire()||SNAP.demo ? [['Vezi planul',['go','plan']]] : [['Verifică din extrase',['extrasLunar']],['Vezi planul',['go','plan']]]};
@@ -3108,7 +3119,8 @@ function miscatori(C, VC){
 // Ecranele vin din date pe care aplicația le are deja: ziua ta, cine a mișcat-o, punctele „Pe scurt” din raport, prioritatea zilei.
 let POV = null;
 // textul unei linii din raport, cu bold și linkuri (după escapare)
-const mdi = t => esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/[^)\s"]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+const isoRo = t => String(t).replace(/(?<![\/\w-])20\d\d-\d\d-\d\d(?![\/\w-])/g, d=>ziLunga(d));
+const mdi = t => esc(isoRo(t)).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/[^)\s"]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
 function sectiuniRaport(txt){
   const o = {}; let cur = null;
   for (const l of String(txt||'').split('\n')) { const h = l.match(/^##\s+(.*)/); if (h) { cur = o[h[1].trim()] = { b: [], t: [] }; continue; }
@@ -3263,6 +3275,7 @@ function vAzi(){
   if (RAP || RAP_STARE) {
     const linii = (RAP || '').split('\n'), i = linii.findIndex(l=>/^##\s+Pe scurt/i.test(l)), puncte = [];
     for (let k=i+1; i>=0 && k<linii.length && !/^#/.test(linii[k]); k++) { const m=linii[k].match(/^\s*[-*]\s+(.*)/); if(m) puncte.push(m[1]); }
+    if (puncte.length>1 && /^\**Analiză din [\d-]+\.?\**\s*Date din ultima analiză completă/.test(puncte[0])) puncte.shift();
     const titlu = (linii.find(l=>/^#\s/.test(l))||'# Raportul de dimineață').replace(/^#\s+/,'');
     // v0.56: raportul ca un card: data, titlul zilei mare, „Pe scurt” ca pastile care se desfac la atingere, butonul spre tot raportul
     const zr = etichetaDataRaport(RAP), dinPunct = /^raport(ul)?\b/i.test(titlu) && puncte.length > 1, cap = dinPunct ? md(puncte[0]).replace(/<[^>]+>/g,'') : titlu.replace(/^raportul de dimineață[,:\s–-]*/i,'') || titlu;
@@ -3279,7 +3292,7 @@ function vAzi(){
   const banda = ritmBanda();
   h += `</aside>${evolutie||banda?`<div class="card erou hgraf">${evolutie?`<div class="home-market"><h2>Evoluția portofoliului</h2>${evolutie}</div>`:''}${banda}</div>`:''}</div>`;
   if (SNAP.paza?.global) h += `<div class="al err"><b>Date de verificat.</b> ${esc(SNAP.paza.motiv)} Semnalele de azi au fost oprite.</div>`;
-  if (zi.acoperite) h += `<div class="sub">Mișcarea în lei estimează variația unităților deschise, față de închiderea de referință. Fluxurile de bani, tranzacțiile închise și dividendele sunt separate.</div>`;
+  if (zi.acoperite) h += `<div class="sub nota-zi">Mișcarea în lei estimează variația unităților deschise, față de închiderea de referință. Fluxurile de bani, tranzacțiile închise și dividendele sunt separate.</div>`;
 
   // 3) Pozițiile: listă sau harta zilei
   const viz = S.vizAzi==='harta' && !incepator() ? 'harta' : 'lista';
@@ -3463,6 +3476,7 @@ function listaRo(a){ return a.length < 2 ? a.join('') : a.slice(0,-1).join(', ')
 function introPlan(plan, s, ok, progres){
   if (!ok) return 'Planul e oprit până se verifică datele de la brokeri.';
   if (progres.complet || lunaBifata(LUNA())) return `Luna asta ai investit tot. Următoarea cumpărare vine în ${esc(LUNI_RO[(new Date().getMonth()+1)%12])}.`;
+  const acop = lunaAcoperita(); if (acop) return textAcoperita(acop);
   if (progres.ramasSuma===null) return 'Confirmă cumpărările lunii, ca să știu cât a mai rămas de investit.';
   if (!plan.length) return `Nicio acțiune nu e potrivită acum pentru cei ${S.privat?'•••':nf(progres.ramasSuma ?? s,0)} lei rămași.`;
   const t = plan.reduce((a,l)=>a+l.suma,0), part = plan.slice(0,3).map(l=>`<b>${nume(l.symbol)}</b>`);
@@ -3486,7 +3500,7 @@ function vPlan(){
   const etf = SNAP.pozitii.filter(p=>p.etf).reduce((a,p)=>a+p.valueRON,0), etfP = SNAP.totalRON>0 ? etf/SNAP.totalRON*100 : 0;
   const luni = M ? M.luniPanaLaTinta(etf, SNAP.totalRON, pr, s) : null;
   let h = '';
-  if (!ED) h += `<div class="cel-pagehead cel-plan-head"><h1 class="cel-title">Plan</h1><p class="cel-intro">${introPlan(plan, s, dateComplete, progres)}</p>${dateComplete && progres.ramasSuma===null && !progres.complet && !lunaBifata(LUNA()) && !ePCcitire() && !SNAP.demo ? `<button class="btn" data-c="${A('extrasLunar')}">Verifică din extrase</button>` : ''}</div>`;
+  if (!ED) h += `<div class="cel-pagehead cel-plan-head"><h1 class="cel-title">Plan</h1><p class="cel-intro">${introPlan(plan, s, dateComplete, progres)}</p>${dateComplete && progres.ramasSuma===null && !progres.complet && !lunaBifata(LUNA()) && !ePCcitire() && !SNAP.demo ? (lunaAcoperita() ? `<button class="link" data-c="${A('extrasLunar')}">Confirmă suma exactă ›</button>` : `<button class="btn" data-c="${A('extrasLunar')}">Verifică din extrase</button>`) : ''}</div>`;
   if (!dateComplete) h += '<div class="al err">Planul e oprit. Verifică pozițiile și conexiunile brokerilor.</div>';
   // Profilul: suma lunară și orizontul. v0.48: stă sub plan, strâns într-un rând; se deschide la „Modifică” sau când îl editezi.
   let prof = '';
@@ -3530,7 +3544,7 @@ function vPlan(){
     ${l.orar?`<div class="sub" style="margin-top:8px">De ce atunci: ${esc(l.orar.motiv)}.</div>`:''}
     <div class="sub" style="margin-top:8px">${esc(textAcoperire(l,plan))}</div>
     ${l.nota?`<div class="al" style="margin:8px 0 0">${esc(l.nota)}</div>`:''}</div>`).join('')}</div>`:''}
-  ${!ED?`${plan.length||progres.ramasSuma===null?butoaneBrokeri():''}${plan.length && !confirmat && !bifatManual?`<button class="btn" style="margin-top:12px" data-c="${A('planFacut')}">${ic('portofel')}Am cumpărat</button><div class="sub" style="margin-top:8px">Apasă după ce ai terminat cumpărările din plan. Le confirmăm după ce apar în cont.</div>`:''}`:''}
+  ${!ED?`${plan.length||(progres.ramasSuma===null&&!lunaAcoperita())?butoaneBrokeri():''}${plan.length && !confirmat && !bifatManual?`<button class="btn" style="margin-top:12px" data-c="${A('planFacut')}">${ic('portofel')}Am cumpărat</button><div class="sub" style="margin-top:8px">Apasă după ce ai terminat cumpărările din plan. Le confirmăm după ce apar în cont.</div>`:''}`:''}
   <div class="sub" style="margin:12px 2px 0">${s<100?`Cu ${s} ${de(s)}lei, planul face o singură cumpărare: comisionul și fracțiunile de acțiune ar mânca din sume mai mici. `:''}Planul ține cont de ținte și plafoane. Nu presupune vânzări, deci nici impozit.</div>`;
   // Acțiunile tale: care pot primi bani noi
   if (!ED) h += portofoliuHTML(pr);
@@ -3594,9 +3608,10 @@ function misiuneLuna(plan, s, dateComplete = true){
   const pas = (ok, cur, t, sub) => `<li class="${ok?'ok':cur?'cur':''}"><i>${ok?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>':''}</i><div><b>${t}</b><small>${sub}</small></div></li>`;
   const luna = LUNI_RO[+LUNA().slice(5)-1];
   const extras = (inv===null||dinExtras)&&!ePCcitire()&&!SNAP.demo;
+  const acop = lunaAcoperita();
   if (!n && !facut) return `<div class="card pmis scurt" aria-labelledby="planul-lunii">
     <div class="pm-antet"><div><div class="lbl cel-period">${luna}</div><h2 class="cel-title" id="planul-lunii">Planul lunii</h2></div><button class="btn ghost" data-c="${A('profDeschide')}">Schimbă bugetul</button></div>
-    <dl class="pm-buget num">${[['Buget',lei(s)],['Investit',inv===null?'neconfirmat':lei(inv)],...(ramasSuma===null?[]:[['Rămas',lei(ramasSuma)]])].map(([et,v])=>`<div><dt>${et}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    <dl class="pm-buget num">${[['Buget',lei(s)],['Investit',inv===null?(acop?`≈ ${lei(acop.investit,0)}`:'neconfirmat'):lei(inv)],...(ramasSuma===null?[]:[['Rămas',lei(ramasSuma)]])].map(([et,v])=>`<div><dt>${et}</dt><dd>${v}</dd></div>`).join('')}</dl>
     ${extras&&dinExtras?`<button class="link pm-extras" data-c="${A('extrasLunar')}">Verifică din nou extrasele ›</button>`:''}</div>`;
   return `<div class="card pmis ${facut?'gata':''} ${STAMPILA?'acum':''}" aria-labelledby="planul-lunii">
     <div class="pm-antet"><div><div class="lbl cel-period">${luna}</div><h1 class="cel-title" id="planul-lunii">Planul lunii</h1><p>Buget și alocări</p></div><button class="btn ghost" data-c="${A('profDeschide')}">Schimbă bugetul</button></div>
@@ -3953,7 +3968,7 @@ function stareActiune(p, pr, progres = progresPlanLunar()){
   if (sem(p)==='uita') return {o:5,k:'--verifica',t:'Verifică întâi',
     d:p.atentie?.[0] || 'Semnalul cere să verifici poziția înainte de alocare.'};
   if (p.semnal==='asteapta') return {o:2, k:'--asteapta', t:'Așteaptă', d:p.atentie?.find(a=>/RSI|Rezultate/.test(a))||'Momentul nu e bun acum.'};
-  if (p.semnal==='adauga' && p.pondere<p.tinta && progres.ramasSuma===null) return {o:1,k:'--asteapta',t:'Potrivită',d:'Poate primi bani după ce confirmi cumpărările lunii.',g:'potrivita',s:`${nf(p.pondere,1)}%, ținta ${nf(p.tinta,0)}%`};
+  if (p.semnal==='adauga' && p.pondere<p.tinta && progres.ramasSuma===null) return {o:1,k:'--asteapta',t:'Potrivită',d:lunaBifata(LUNA())||lunaAcoperita()?`Poate primi bani în ${lunaViitoare()}.`:'Poate primi bani după ce confirmi cumpărările lunii.',g:'potrivita',s:`${nf(p.pondere,1)}%, ținta ${nf(p.tinta,0)}%`};
   if (p.semnal==='adauga' && p.pondere<p.tinta) return {o:1,k:'--pastreaza',t:'Fără bani acum',d:
     progres.complet?'Bugetul lunii a fost folosit.':
     !p.brokers?.length?'Brokerul pentru această poziție nu este confirmat.':
@@ -3974,7 +3989,7 @@ function portofoliuHTML(pr){
   const faraPret = ac.filter(x=>x.s.pret).length, comun = faraPret >= 3;
   const rand = ({p,s}, grupat) => `<button class="pf" data-c="${A('deschideDetaliu',p.symbol)}">${avatar(p,'mic')}<span class="tx"><b>${esc(p.symbol)} <span class="pill2" style="--k:var(${s.k})">${s.t}</span></b>${comun && s.pret ? '' : `<small>${esc(grupat ? s.s : s.d)}</small>`}</span><span class="ch">${ic('chev')}</span></button>`;
   const grup = ([g,l]) => { const n = l.length, act = n===1?'acțiune':'acțiuni', sim = l.map(x=>esc(nume(x.p.symbol))).join(', '), tema = g.slice(7);
-    const [t, sub] = g==='plafon' ? [`${n} ${act} peste plafonul de ${nf(pr.maxActiune,0)}%`, sim] : g==='potrivita' ? [`${n} ${act} potrivite`, `${sim}. Confirmă întâi cumpărările lunii.`]
+    const [t, sub] = g==='plafon' ? [`${n} ${act} peste plafonul de ${nf(pr.maxActiune,0)}%`, sim] : g==='potrivita' ? [`${n} ${act} potrivite`, lunaBifata(LUNA())||lunaAcoperita() ? `${sim}. Pot primi bani în ${lunaViitoare()}.` : `${sim}. Confirmă întâi cumpărările lunii.`]
       : [`${n} ${act} într-un sector plin`, `${sim}. ${esc(tema)}: ${nf(SNAP.teme[tema],0)}%, plafonul e ${nf(pr.maxTema,0)}%.`];
     const cheie = 'g_'+g.split(':')[0]+(tema && g.startsWith('sector') ? '_'+tema : '');
     return `<details class="pfrest pfgrup" style="--k:var(${l[0].s.k})" ${PLAN_DESC(cheie)?'open':''} data-tg="${A('comutaPlan',cheie,'$el')}"><summary><span class="tic">${ic(g==='potrivita'?'bifa':'alerta')}</span><span class="tx"><b>${t}</b><small>${sub}</small></span><span class="rp-sg" aria-hidden="true">›</span></summary>${l.map(x=>rand(x,true)).join('')}</details>`; };
@@ -3983,7 +3998,7 @@ function portofoliuHTML(pr){
     <div class="card"><div class="sub" style="margin-bottom:8px;color:var(--ink2);font-size:var(--t2)">${comun ? `<b class="ink2">${faraPret} ${faraPret===1?'poziție așteaptă':'poziții așteaptă'} prețul de azi.</b> Ultimele prețuri nu sunt din zilele de bursă recente, așa că planul nu le dă bani până la analiza de seară.${propuse?' Restul propunerilor folosesc bugetul rămas și plafoanele.':''}` : propuse?'':'Nicio acțiune nu primește bani acum.'}</div>
     ${potr.map(grup).join('')}${vaz.map(x=>rand(x)).join('')}${blocate.map(grup).join('')}
     ${asteapta.length ? `<details class="pfrest" ${PLAN_DESC('pret')?'open':''} data-tg="${A('comutaPlan','pret','$el')}"><summary><span class="tx"><b>${asteapta.map(x=>esc(x.p.symbol)).join(', ')}</b></span><span class="rp-sg" aria-hidden="true">›</span></summary>${asteapta.map(x=>rand(x)).join('')}</details>` : ''}
-    ${rest.length ? `<details class="pfrest" ${PLAN_DESC('rest')?'open':''} data-tg="${A('comutaPlan','rest','$el')}"><summary><span class="tx"><b>${rest.length} ${rest.length===1?'acțiune':'acțiuni'} fără bani noi acum</b></span><span class="rp-sg" aria-hidden="true">›</span></summary>${rest.map(x=>rand(x)).join('')}</details>` : ''}</div>`;
+    ${rest.length ? `<details class="pfrest" ${PLAN_DESC('rest')?'open':''} data-tg="${A('comutaPlan','rest','$el')}"><summary><span class="tic" style="color:var(--mut)">${ic('lista')}</span><span class="tx"><b>${rest.length} ${rest.length===1?'acțiune':'acțiuni'} fără bani noi acum</b><small>${rest.slice(0,4).map(x=>esc(nume(x.p.symbol))).join(', ')}${rest.length>4?` și încă ${rest.length-4}`:''}</small></span><span class="rp-sg" aria-hidden="true">›</span></summary>${rest.map(x=>rand(x)).join('')}</details>` : ''}</div>`;
 }
 const PLAN_DESC = k => (S.planDesc||{})[k] ?? false;
 function comutaEtfToate(){ S.etfToate = !S.etfToate; save(); vib(); render(); }
@@ -4258,7 +4273,7 @@ function fonduriSetari(){ go('plan'); setTimeout(profDeschide, 420); }
 // Rândurile din „Ce fac acum”: cumpărarea lunii, ce nu mai cumpăr, banii neinvestiți, piața. O idee pe rând.
 function lunaRanduri(cuCumparari, C='toate'){
   const pr = P(), {ramas, complet, ramasSuma} = progresPlanLunar(), r = [];
-  if (cuCumparari) r.push(['bifa','--pos', 'Cumpără', complet||lunaBifata(LUNA()) ? 'ai investit deja luna asta.' : ramas.length ? ramas.map(l=>`<b>${nume(l.symbol)}</b> ${S.privat?'•••':nf(l.suma,0)} lei`).join(', ')+'.' : ramasSuma===null ? 'confirmă întâi cumpărările lunii, în Plan.' : 'nimic potrivit pentru banii rămași.']);
+  if (cuCumparari) r.push(['bifa','--pos', 'Cumpără', complet||lunaBifata(LUNA())||lunaAcoperita() ? 'ai investit deja luna asta.' : ramas.length ? ramas.map(l=>`<b>${nume(l.symbol)}</b> ${S.privat?'•••':nf(l.suma,0)} lei`).join(', ')+'.' : ramasSuma===null ? 'confirmă întâi cumpărările lunii, în Plan.' : 'nimic potrivit pentru banii rămași.']);
   const mari = SNAP.pozitii.filter(p=>!p.etf && !p.virtual && p.pondere>=pr.maxActiune).sort((a,b)=>b.pondere-a.pondere);
   if (mari.length) r.push(['alerta','--warn','Nu mai cumpăra', `${mari.slice(0,4).map(p=>`<b>${nume(p.symbol)}</b> ${nf(p.pondere,0)}%`).join(', ')}${mari.length>4?` și încă ${mari.length-4}`:''}. Plafonul e ${pr.maxActiune}%.`]);
   if (SNAP.cashNeinvestit?.lei >= 20 && C!=='eToro') r.push(['portofel','--acc2','Bani neinvestiți', `${S.privat?'•••':nf(SNAP.cashNeinvestit.lei)} lei în ${esc(SNAP.cashNeinvestit.broker)}.`]);
@@ -5330,7 +5345,7 @@ function importJurnal(inp){
 
 // ===== Raport =====
 function md(t){
-  const lines = esc(t).split('\n'); let h='', inUl=false;
+  const lines = esc(isoRo(t)).split('\n'); let h='', inUl=false;
   const inl = s => s.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\[([^\]]+)\]\((https:\/\/[^)\s"]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer" style="color:var(--acc)">$1</a>');
   for (const l of lines) {
     const m = l.match(/^(#{1,3})\s+(.*)/), li = l.match(/^\s*[-*]\s+(.*)/);

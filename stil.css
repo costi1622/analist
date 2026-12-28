@@ -2566,3 +2566,16 @@ button.pens82{cursor:pointer}
 .pfgrup>summary .tic{color:var(--k);flex:none}
 .pfgrup>summary small{line-height:1.45}
 #v[data-view=plan] .card.pmis.scurt .cel-title{font:var(--titlu);letter-spacing:-.015em}
+
+/* v0.84.1: după capturile de pe telefon */
+.leg i,.ro .k i{flex:none}
+.cel-home .hcard .misc{margin:18px clamp(14px,2.4vw,28px) clamp(14px,2.4vw,24px)}
+#v .nota-zi{margin-top:12px}
+.rb-c small{position:relative;letter-spacing:-.03em;border-radius:4px;background:#182038}
+.rb-c.taiat i{border-radius:0;clip-path:polygon(0 7px,25% 0,50% 7px,75% 0,100% 7px,100% 100%,0 100%)}
+.brk .bm{margin-right:6px}
+.tmap2 .pl:not(.rest){container-type:inline-size}
+@container (max-width:64px){.tmap2 .pl:not(.mic) .tm-av:not(:only-child){display:none}}
+@container (min-width:36px) and (max-width:64px){.tmap2 .mic .tm-av:not(:only-child){display:none}}
+.cel-plan-head>.link{justify-self:start}
+@media(max-width:420px){#v .cel-home .erou .ritm-banda{width:calc(100% - 16px);margin-inline:8px;padding-inline:10px}.rb-bare{gap:4px}}

@@ -140,7 +140,7 @@ export async function etoroPositions(env, ronPerUSD, toate = null) {
     };
   });
 }
-async function etoroInstrumentNames(env, ids) {
+export async function etoroInstrumentNames(env, ids) {
   if (!ids.length) return {};
   const j = await getJSON(`${ETB}/market-data/instruments?instrumentIds=${ids.join(',')}`, etH(env));
   const arr = findArray(j, 'instrumentId') || findArray(j, 'instrumentID') || [];

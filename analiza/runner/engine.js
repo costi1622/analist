@@ -720,6 +720,21 @@ export function motivBlocareAlocare(p, profil, teme) {
   if (!p.etf && (teme[p.tema]||0)>=profil.maxTema) return `Sectorul „${p.tema}” are ${fmt(teme[p.tema])}%. Plafonul sectorului este ${fmt(profil.maxTema)}%.`;
   return '';
 }
+// v0.54: câți lei mai încap într-o poziție până la plafonul ei și până la plafonul sectorului (cumpărarea mărește și totalul).
+// Un fond (ETF) nu are plafon aici. lei = cea mai mică dintre cele două; limita = care dintre ele oprește.
+export function locInPlafoane(p, total, teme, profil) {
+  if (!p || !(total > 0) || !profil) return null;
+  if (p.etf) return { pozitie: null, sector: null, lei: null, limita: null };
+  const incap = (val, cap) => cap >= 100 ? Infinity : Math.max(0, (cap / 100 * total - val) / (1 - cap / 100));
+  const pozitie = incap(p.valueRON || 0, profil.maxActiune), sector = incap((teme?.[p.tema] || 0) / 100 * total, profil.maxTema);
+  return { pozitie, sector, lei: Math.min(pozitie, sector), limita: pozitie <= sector ? 'pozitie' : 'sector' };
+}
+// v0.54: prețul reperului în lei, zi cu zi, pe ultimele n zile de bursă. Aplicația pune în el depunerile tale, fiecare în ziua ei.
+export function reperIstoric(ist, cursEUR, n = 800) {
+  const d = [], p = [], k0 = Math.max(0, (ist?.d?.length || 0) - n);
+  for (let i = k0; i < (ist?.d?.length || 0); i++) { const c = ist.c[i], e = c > 0 ? cursEUR(ist.d[i]) : null; if (e > 0) { d.push(ist.d[i]); p.push(+(c * e).toFixed(2)); } }
+  return d.length > 1 ? { d, p } : null;
+}
 export function planLunar(pozitii, total, suma, profil = PROFIL) {
   if (!Number.isFinite(total) || total<0 || !Number.isFinite(suma) || !(suma>0)) return [];
   const valori = Object.create(null), teme = Object.create(null);
@@ -1359,8 +1374,8 @@ export function noteazaJurnal(lista = [], noi = [], azi) {
   for (const n of noi) {
     if (!n?.s || !n.v || !(n.p > 0)) continue;
     const ult = ultim.get(n.s);
-    if (ult && ult.d.slice(0, 7) === luna && ult.v === n.v) continue; // deja notat luna asta, cu același verdict
-    const e = { d:azi, s:n.s, v:n.v, p:+n.p.toPrecision(8), ...(n.dataPret ? {dataPret:n.dataPret} : {}) };
+    if (ult && ult.d.slice(0, 7) === luna && ult.v === n.v && !(n.o && !ult.o)) continue; // deja notat luna asta, cu același verdict (o ocazie nouă se notează oricum)
+    const e = { d:azi, s:n.s, v:n.v, p:+n.p.toPrecision(8), ...(n.dataPret ? {dataPret:n.dataPret} : {}), ...(n.o ? {o:1} : {}) };
     out.push(e); ultim.set(n.s,e);
   }
   const deLa = deplaseazaZiua(azi,-JURNAL.termene.at(-1).pana-JURNAL.zileRecuperare);
@@ -1417,6 +1432,13 @@ export function rezumatJurnal(lista = [], azi = ziBucuresti(), reper = 'VWCE') {
     if (!L.length) continue; const D = L.map(e => e['r' + t.k] - e['b' + t.k]);
     out.nota[t.k] = { n: L.length, luni: new Set(L.map(e => e.d.slice(0, 7))).size, fata: +(D.reduce((a, x) => a + x, 0) / D.length).toFixed(2), batPct: Math.round(D.filter(x => x > 0).length / D.length * 100) };
   }
+  // v0.54: ocaziile (scădere rapidă într-un trend bun), separat de verdicte: cum au ieșit cele de același fel
+  { const L = lista.filter(e => e.o), o = { notate: L.length, prima: L[0]?.d || null };
+    for (const t of JURNAL.termene) { const M = L.filter(e => Number.isFinite(e['r' + t.k])); if (!M.length) continue;
+      const B = M.filter(e => Number.isFinite(e['b' + t.k]) && (e['q' + t.k] || 'VWCE') === reper), med = a => a.reduce((x, y) => x + y, 0) / a.length;
+      o['t' + t.k] = { n: M.length, medie: +med(M.map(e => e['r' + t.k])).toFixed(2), pePlus: Math.round(M.filter(e => e['r' + t.k] > 0).length / M.length * 100), caderi: Math.round(M.filter(e => e['r' + t.k] <= JURNAL.cadere).length / M.length * 100),
+        ...(B.length ? { fata: +med(B.map(e => e['r' + t.k] - e['b' + t.k])).toFixed(2) } : {}) }; }
+    out.ocazii = o; }
   for (const t of JURNAL.termene) {
     const statistici = {evaluate:0,asteaptaPret:0,faraDate:0};
     for (const e of lista) {

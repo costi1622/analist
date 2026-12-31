@@ -3,8 +3,8 @@
 //   MOD=zi        după închiderea bursei US: analiza completă
 //   MOD=intraday  din oră în oră cât e bursa deschisă: doar mișcări mari și praguri de protecție
 import { VERSION, PROFIL, MISCARE_ZI, OCAZII, IMPOZIT, PAZA, TER, COMISION_FX, ACTIUNI_CATALOG, ETF_CATALOG, FONDURI_LARGI } from './config.js';
-import { curataFond, scaderePiata, referintaZi, costInLei, valoareEtoro, verificariBunSimt, sentimentPiata, verdictCumparare, noteazaJurnal, evalueazaJurnal, rezumatJurnal, simboluriJurnalDeUrmarit, ziConfirmataJurnal, indicators, serie, construiesteSnapshot, schimbari, canon, ETICHETE, fmt, dataRo, ziBucuresti, de, oportunitateIntraday, derivaProfil, xirr, aceleasiDepuneri, evolutieConturi, luniDividende, scorIdee, themeOf, monedaOf, raportAnual, ocaziiPlan, ziRezumat, bazaMiscare, bugetVerificat, planLunar, planExact, sintezaMiscare, luniRitm, istoricRitmInvestitii } from './engine.js';
-import { t212Positions, t212Sumar, etoroPositions, etoroResolve, etoroCandles, fhFundamentale, fhRezultate, paralel,
+import { reperIstoric, curataFond, scaderePiata, referintaZi, costInLei, valoareEtoro, verificariBunSimt, sentimentPiata, verdictCumparare, noteazaJurnal, evalueazaJurnal, rezumatJurnal, simboluriJurnalDeUrmarit, ziConfirmataJurnal, indicators, serie, construiesteSnapshot, schimbari, canon, ETICHETE, fmt, dataRo, ziBucuresti, de, oportunitateIntraday, derivaProfil, xirr, aceleasiDepuneri, evolutieConturi, luniDividende, scorIdee, themeOf, monedaOf, raportAnual, ocaziiPlan, ziRezumat, bazaMiscare, bugetVerificat, planLunar, planExact, sintezaMiscare, luniRitm, istoricRitmInvestitii } from './engine.js';
+import { etoroInstrumentNames, t212Positions, t212Sumar, etoroPositions, etoroResolve, etoroCandles, fhFundamentale, fhRezultate, paralel,
   bnrAzi, bnrAn, cursLa, cursCumparare, inflatieEurostat, t212Realizat, etoroRealizat, t212Executii, t212Dividende, t212Tranzactii, fluxDinTranzactie, etoroSigle, motiveSigle, t212Instrumente, etoroDrepturi } from './sources.js';
 import { pazaRetea, activitateNoua, alarmeActivitate, scrieEtoro, scopuriScriere } from './paza.js';
 import { notificaOdata, trimite, configPush } from './notificari.js';
@@ -263,6 +263,13 @@ async function ruleazaZi(env, KV, paza) {
       try {
         const bnr = await bnrAn(an);
         const inchise = await etoroRealizat(env, deLa, bnr);
+        // v0.54: numele companiei la pozițiile închise (istoricul eToro dă doar numărul instrumentului); se cer o singură dată
+        try {
+          const nume = J(await KV.get('etoroNume'), {}), lipsa = [...new Set(inchise.map(t => t.instrumentId))].filter(id => id != null && !nume[id]);
+          for (let i = 0; i < Math.min(lipsa.length, 200); i += 50) for (const [id, x] of Object.entries(await etoroInstrumentNames(env, lipsa.slice(i, i + 50)))) if (x?.symbol) nume[id] = canon(String(x.symbol).toUpperCase());
+          if (lipsa.length) await KV.put('etoroNume', JSON.stringify(nume));
+          for (const t of inchise) if (nume[t.instrumentId]) t.symbol = nume[t.instrumentId];
+        } catch (e) { tacut('numele pozițiilor închise eToro', e); }
         real.tranzactii = [...real.tranzactii.filter(t => t.broker !== 'eToro'), ...inchise];
       } catch (e) { erori.push(`Istoric eToro: ${e.message}`); }
     }
@@ -342,7 +349,7 @@ async function ruleazaZi(env, KV, paza) {
       for (const p of snap.pozitii) {
         if (p.virtual || !pretRecent(p.ind,azi) || p.ind.data>panaConfirmat) continue;
         const v = verdictCumparare(p,piata,ref,azi);
-        if (v) noi.push({s:p.symbol,v:v.nivel,p:p.ind.pret,dataPret:p.ind.data});
+        if (v) noi.push({s:p.symbol,v:v.nivel,p:p.ind.pret,dataPret:p.ind.data,...(p.oportunitate?{o:1}:{})});
       }
       for (const c of snap.candidati || []) {
         if (!c.ind?.pret || c.actualizat!==panaConfirmat || !pretRecent(c.ind,azi)) continue;
@@ -494,6 +501,7 @@ async function bnrPeAni(KV, ani, azi, lipsa = null) {
   return z;
 }
 async function banii(env, KV, snap, positions, fx, azi, erori, market = {}) {
+  const istoricEtoroOk = !erori.some(e => /^Istoric eToro/.test(e)); // istoricul pozițiilor închise s-a citit
   snap._execNoi = [];
   const ex = J(await KV.get('executii'), { lista: [], cursor: null, complet: false });
   if (ex.schema!==3) { ex.schema=3; ex.complet=false; ex.cursor=null; }
@@ -581,8 +589,13 @@ async function banii(env, KV, snap, positions, fx, azi, erori, market = {}) {
   const rotund = x=>Math.round(x*100)/100;
   const sursePlati = [{broker:'Trading 212', masurat:t212Masurat, configurat:!!env.T212_KEY},
     {broker:'eToro', masurat:eToroMasurat, configurat:!!env.ETORO_USER_KEY}].filter(s=>s.configurat).map(s=>{
-    const masuratComplet = s.broker==='Trading 212' && t212Exact;
     const detectie = detectat(s.broker);
+    // v0.54: la eToro nu există un istoric complet al cumpărărilor, dar „nimic luna asta” se poate confirma: toate loturile au data
+    // deschiderii, niciunul din luna curentă, nicio creștere detectată și nicio poziție închisă luna asta (ar fi putut fi și deschisă atunci).
+    const etoroNimic = s.broker==='eToro' && s.masurat===0 && detectie===0 && snap.conexiuni?.etoro?.stare==='ok' && et.length>0
+      && et.every(p=>p.loturi?.length && p.loturi.every(l=>/^\d{4}-\d\d-\d\d/.test(l.data||'')))
+      && istoricEtoroOk && !(snap._tranzactiiAn||[]).some(t=>t.broker==='eToro' && lunaCurenta(t.data));
+    const masuratComplet = etoroNimic || (s.broker==='Trading 212' && t212Exact);
     return {broker:s.broker, lei:rotund(masuratComplet ? s.masurat : Math.max(s.masurat,detectie)),
       confirmatRON:masuratComplet ? rotund(s.masurat) : null, estimat:!masuratComplet};
   });
@@ -633,13 +646,16 @@ async function banii(env, KV, snap, positions, fx, azi, erori, market = {}) {
   try {
     const REP = snap.profil.reper || 'VWCE', kIst = REP === 'VWCE' ? 'vwceIstoric' : `istoricReper:${REP}`;
     const ist = J(await KV.get(kIst), { d: [], c: [] }), id = market[REP]?.etoroId; vwIst = ist;
-    if (id && !ist.lung && (!ist.d.length || ist.d[0] > (flux.map(x => x.data).sort()[0] || azi))) { // istoricul lung se cere o singură dată
+    if (id && !ist.lung && (!ist.d.length || ist.d[0] > `${+azi.slice(0, 4) - 2}-01-15`)) { // v0.54: mereu ultimii doi ani: depunerile eToro pot fi mai vechi decât cele din Trading 212 // istoricul lung se cere o singură dată
       try { const c = await etoroCandles(env, id, 1000); if (c.length) { ist.d = c.map(x => String(x.t).slice(0, 10)); ist.c = c.map(x => x.c); } } catch (e) { tacut(`istoricul lung ${REP}`, e); }
       ist.lung = true;
     }
     const s = market[REP]?.serie; // completează cu zilele noi
     if (s?.d?.length) { const m = new Map(ist.d.map((d, i) => [d, ist.c[i]])); s.d.forEach((d, i) => d && m.set(d, s.c[i])); const k = [...m.keys()].sort(); ist.d = k; ist.c = k.map(d => m.get(d)); }
     if (ist.d.length) await KV.put(kIst, JSON.stringify(ist));
+    // v0.54: reperul în lei, zi cu zi, pentru comparația cu toate depunerile (cursurile anilor încheiați sunt deja păstrate)
+    { const ani = [...new Set(ist.d.slice(-800).map(d => d.slice(0, 4)))].filter(a => a < azi.slice(0, 4) && !Object.keys(bnr).some(d => d.startsWith(a))), curs2 = { ...(ani.length ? await bnrPeAni(KV, ani, azi) : {}), ...bnr };
+      const r = reperIstoric(ist, d => cursLa(curs2, d, 'EUR') || (d >= azi ? fx.EUR : null)); if (r) snap.reperIst = { nume: REP, ...r }; }
     const pretLa = d => { if (!ist.d.length || d < ist.d[0]) return null; let i = ist.d.length - 1; while (i > 0 && ist.d[i] > d) i--; const e = cursLa(bnr, d, 'EUR') || (d >= azi ? fx.EUR : null); return e ? ist.c[i] * e : null; };
     vw = aceleasiDepuneri(flux, pretLa, azi);
   } catch (e) { erori.push(`Comparația cu reperul: ${e.message}`); }

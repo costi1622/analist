@@ -2640,3 +2640,12 @@ html.fx-redus .pov-luni i{animation:none}
 .pov-rand li.fa{--k:#f3cf8f}
 .pov-rand li.fa .tic{width:44px;height:44px;display:grid;place-items:center;border-radius:var(--r2);background:#f3cf8f24;border:1px solid #f3cf8f55}
 .pov-rand li.fa .tic .ico{width:22px;height:22px;stroke:#f3cf8f;opacity:1}.pov-rand li.fa .tic .ico .f{fill:#f3cf8f;opacity:.3}
+
+/* v0.87: momentul de cumpărare și ce urmărește analistul */
+.mom-p{margin:8px 0 0;font-size:var(--t3);line-height:1.5;color:var(--ink2)}.mom-l{margin:20px 0 8px}.mom-cat{margin-top:12px}.mom-cat .hero small{margin-left:6px}
+.urm{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 0;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.urm:last-of-type{border-bottom:0}.urm .tx{flex:1;min-width:0;display:grid;gap:4px}.urm small{color:var(--mut);font-size:var(--t2)}.urm>.ico{width:18px;height:18px;stroke:var(--mut)}
+.urm-b{display:block;height:4px;border-radius:var(--r1);background:color-mix(in srgb,var(--ink) 12%,transparent);overflow:hidden}.urm-b i{display:block;height:100%;background:var(--k);border-radius:inherit}
+.urm-p{display:flex;gap:12px;align-items:center;padding-top:12px;margin-top:4px;border-top:1px solid var(--line);font-size:var(--t2);color:var(--ink2)}.urm-p .ico{width:20px;height:20px;stroke:var(--acc);flex:none}
+.ps-real{line-height:1.5}
+#v .cel-pagehead.cel-news .cel-intro,#v .cel-pagehead.cel-study .cel-intro{color:#e6ebf8!important}

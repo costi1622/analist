@@ -2,7 +2,7 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență pentru terți: copierea, publicarea sau modificarea
 // fără acordul scris al autorului sunt interzise (Legea nr. 8/1996 privind dreptul de autor și drepturile conexe).
 if (window.ANALIST_COPIE) throw new Error('Copie neautorizată a aplicației Analist');
-const APP_VER = '0.87.0';
+const APP_VER = '0.88.1';
 const DUPA_SPLASH = []; // vezi dupaSplash()
 // v0.41: notificările directe din aplicația Android. La pornire, aplicația Analist pune în adresă „#nativ=…”: tokenul Firebase
 // (adresa telefonului la Google) și cheia publică a telefonului. Le păstrăm doar dacă pagina e deschisă chiar de aplicația Analist
@@ -723,7 +723,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden && live()
 // (ETag): dacă nu, GitHub nu retrimite nimic. Nu pornește rulări noi: de asta se ocupă cron-job.org și „Actualizează”.
 setInterval(()=>{ if (!document.hidden && V && live() && !RULEAZA && !OFFLINE && bursaDeschisa() && Date.now()-ULTIM > 4.5*60e3) reincarca(); }, 60e3);
 // v0.44: la deschiderea aplicației, cu bursa deschisă și prețurile mai vechi de 15 minute, cere singură prețurile de acum
-// (cel mult o dată la 15 minute, ca să nu consume minute GitHub degeaba). Se poate opri din Setări → Analiza automată.
+// (cel mult o dată la 15 minute, ca să nu consume minute GitHub degeaba). Se poate opri din Setări → Avansat → Analiza automată.
 function pretProaspat(){
   if (S.faraAuto || RULEAZA || OFFLINE || !live() || S.kill || ePCcitire() || !SNAP || !bursaDeschisa()) return;
   if (varstaDate() < 15*60e3 || Date.now()-(S.autoPret||0) < 15*60e3) return;
@@ -1371,6 +1371,9 @@ function evolutieCont(C){
   const b = model?.filter(Number.isFinite).length>=2 ? [...Array(inceput).fill(null), ...model] : null;
   return { x:e.d.slice(k), v:v.slice(k), b, per, conturi, partial };
 }
+// v0.88: de când avem prețuri pentru reper și până când sunt estimate după un fond apropiat
+const reperEstimat = dela => { const e = SNAP?.reperIst?.nume===RP() ? SNAP.reperIst.estimat : null; return e?.pana && dela < e.pana ? e : null; };
+const reperNota = dela => { const e = reperEstimat(dela); return e ? ` Până pe ${esc(ziRo(e.pana))}, prețul ${RP()} e estimat după ${esc(e.dupa)}.` : ''; };
 function graficCont(C, ist){
   const ev = !SNAP.golConfirmat && evolutieCont(C);
   if (!ev) return C==='toate' && ist.length>5 ? graficIstoric(ist) : '';
@@ -1378,17 +1381,17 @@ function graficCont(C, ist){
   const salvat = !ev.b && C==='toate' ? ist.filter(x=>x.azi>=ev.x[0] && x.azi<=ev.x.at(-1)) : [];
   const reperSalvat = salvat.length>5 && salvat.filter(x=>Number.isFinite(x.bench) && x.bench>0).length>=2;
   return `<div class="perioade" data-noswipe>${incepator()?`<span class="sub">${esc(ev.per[2]||'')}</span>`:`<div class="pseg" role="group" aria-label="Perioada graficului">${PERIOADE.map(([k,,t])=>`<button class="${ev.per[0]===k?'on':''}" aria-label="${t}" aria-pressed="${ev.per[0]===k}" data-c="${A('setPerioada',k)}">${k}</button>`).join('')}</div>`}
-      ${dif!=null&&!S.privat?`<span class="sub num pdif">față de ${RP()} <b class="${cls(dif)}">${sgL(dif,0)} lei</b></span>`:''}</div>
-    ${reperSalvat?graficIstoric(salvat):graficReper(ev.v,ev.b,ev.x,'Valoarea ta',`${nume}, ${ev.per[2]}`,`${RP()} simulat pe fluxurile reconstituite`)}
+      ${dif!=null&&!S.privat?`<span class="sub num pdif">față de ${RP()}${ev.b.findIndex(x=>x!=null)>5?`, din ${esc(ziRo(ev.x[ev.b.findIndex(x=>x!=null)],false))}`:''} <b class="${cls(dif)}">${sgL(dif,0)} lei</b></span>`:''}</div>
+    ${reperSalvat?graficIstoric(salvat):graficReper(ev.v,ev.b,ev.x,'Valoarea ta',`${nume}, ${ev.per[2]}`,`${RP()} simulat pe fluxurile reconstituite`, reperNota(ev.x[0]))}
     ${ev.partial&&!reperSalvat?`<div class="sub">Istoric disponibil pentru ${esc(nume)}.</div>`:''}`;
 }
 function graficIstoric(ist){
   const v = ist.map(x=>x.totalRON), b = ist.map(x=>Number.isFinite(x.bench) && x.bench>0 ? x.bench : null);
   return graficReper(v,b.filter(Number.isFinite).length>=2?b:null,ist.map(x=>x.azi),'Valoarea salvată','istoricul salvat',`${RP()} estimat din analizele salvate`);
 }
-function graficReper(v,b,x,nume,perioada,nota){
+function graficReper(v,b,x,nume,perioada,nota,extra=''){
   return `<div style="margin-top:8px">${lineChart({series:[SERIE_TU(v,nume),...(b?[SERIE_VWCE(b,`${RP()} · simulare`)]:[])],x,area:1,privat:1,erou:1,bula:b?i=>S.privat?'':`${sgL(v[i]-b[i],0)} lei față de ${RP()}`:null,anim:'acasa',fmt:x=>x==null?'–':nf(x,0)+' lei',aria:`${nume}${b?` și simulare ${RP()}`:''} · ${perioada}`})}</div>
-    ${b?`<div class="sub">${nota}.</div>`:''}`;
+    ${b?`<div class="sub">${nota}.${extra}</div>`:''}`;
 }
 // ===== Paza conturilor și oprirea de urgență =====
 // Ce vede analiza (alarmele, activitatea nouă din conturi) + ce verifică telefonul singur (codul din GitHub). Dacă apare
@@ -1513,7 +1516,7 @@ function pazaBanner(){
   return h;
 }
 function alarmeVazute(nivel){ const ids = alarmeActive().filter(a=>nivel==='critic'?a.nivel==='critic':a.nivel!=='critic').map(a=>a.id); S.alVazute=[...(S.alVazute||[]), ...ids].slice(-100); save(); render(); }
-// Setări → Paza tranzacțiilor: tot ce se verifică, pe scurt.
+// Setări → Avansat → Paza tranzacțiilor: tot ce se verifică, pe scurt.
 function pazaDetalii(){
   const s = SEC(), r = (ok, t, x) => `<div style="display:flex;gap:12px;margin:12px 0"><span style="flex:none;font-size:var(--t3);color:var(${ok===true?'--pos':ok===false?'--neg':'--warn'})">${ok===true?'✓':ok===false?'✗':'!'}</span><div><b class="ink" style="font-size:var(--t2)">${t}</b><div class="sub" style="line-height:1.55;margin-top:2px">${x}</div></div></div>`;
   const ultim = (s?.activitate||[]).slice(-10).reverse();
@@ -1766,8 +1769,8 @@ async function verificaPornire(){
   foaie(`${capFoaie('scut','Verificarea pornirii','token, repo, analiză, conexiuni, chei')}<div id="vpr"><div class="sub" style="padding:16px 0">Se verifică tokenul, repo-ul, programarea analizei și conexiunile…</div></div><button class="btn ghost" data-c="${A('closeSheet')}">Închide</button>`);
   const R = [];
   let repo = null;
-  try { repo = await gh(''); const zt = zileToken(); R.push(rand(zt!=null&&zt<=30?'atentie':'ok','Tokenul GitHub', zileToken()==null?'Funcționează. Data expirării nu e cunoscută: adaug-o la Setări → Tokenul GitHub.':zileToken()>30?`Funcționează. Expiră pe ${esc(ziLunga(S.tokenExp))}${S.tokenEstimat?' (estimat)':''}.`:`Funcționează, dar expiră în ${Math.max(zileToken(),0)} zile. Reînnoiește-l.`)); }
-  catch(e) { R.push(rand('nu','Tokenul GitHub', `${esc(e.message)} Schimbă-l la Setări → Schimbă tokenul GitHub.`)); }
+  try { repo = await gh(''); const zt = zileToken(); R.push(rand(zt!=null&&zt<=30?'atentie':'ok','Tokenul GitHub', zileToken()==null?'Funcționează. Data expirării nu e cunoscută: adaug-o la Setări → Avansat → Tokenul GitHub.':zileToken()>30?`Funcționează. Expiră pe ${esc(ziLunga(S.tokenExp))}${S.tokenEstimat?' (estimat)':''}.`:`Funcționează, dar expiră în ${Math.max(zileToken(),0)} zile. Reînnoiește-l.`)); }
+  catch(e) { R.push(rand('nu','Tokenul GitHub', `${esc(e.message)} Schimbă-l la Setări → Avansat → Tokenul GitHub.`)); }
   if (repo) R.push(repo.private ? rand('ok','Repo-ul e privat', esc(S.repo)) : rand('nu','Repo-ul e public', 'Fă-l privat: în repo, Settings → General → Danger Zone → Change visibility.'));
   try { const w = await gh('/actions/workflows/analiza.yml');
     R.push(w?.state==='active' ? rand('ok','Analiza programată','Rulează singură în fiecare seară de lucru și din oră în oră în timpul bursei.') : rand(S.kill?'atentie':'nu','Analiza programată e oprită', S.kill?'E oprirea de urgență. Repornește-o din Setări după ce urmezi pașii.':'În repo: Actions → Analiza → Enable workflow.')); }
@@ -1788,7 +1791,7 @@ async function verificaPornire(){
   for (const [k,t] of Object.entries(NUMEC)) { const c = cx[k]; if (!c || k==='seif' || k==='push' || c.stare==='optional') continue; R.push(rand(c.stare==='ok'?'ok':c.stare==='eroare'?'nu':'atentie', t, esc(c.mesaj||''))); }
   const s = SEC();
   R.push(s?.etoroScrie===false ? rand('ok','Cheia eToro','Doar citire.') : s?.etoroScrie ? rand('nu','Cheia eToro poate tranzacționa','Generează una nouă doar cu „Read” și șterge-o pe cea veche.') : rand('atentie','Cheia eToro','Drepturile nu s-au putut verifica automat.'));
-  R.push(S.t212Citire ? rand('ok','Cheia Trading 212',`Verificată de tine: fără „Orders execute”.`) : rand('atentie','Cheia Trading 212','Confirmă la Setări → Paza tranzacțiilor că nu are „Orders execute”.'));
+  R.push(S.t212Citire ? rand('ok','Cheia Trading 212',`Verificată de tine: fără „Orders execute”.`) : rand('atentie','Cheia Trading 212','Confirmă la Setări → Avansat → Paza tranzacțiilor că nu are „Orders execute”.'));
   R.push(s?.garda ? rand('ok','Paza tranzacțiilor','Activă.') : rand('atentie','Paza tranzacțiilor','Apare după prima analiză nouă.'));
   const nu = R.filter(x=>x.includes('class="vp nu"')).length, at = R.filter(x=>x.includes('class="vp atentie"')).length;
   const el = $('vpr'); if (!el) return;
@@ -2020,7 +2023,7 @@ const oraNout = iso => new Date(iso).toLocaleTimeString('ro-RO', { hour:'2-digit
 const nativDin = () => { if (!nativ()) return null; if (!S.nativDin) { S.nativDin = new Date().toISOString(); save(); } return S.nativDin; };
 const neprimita = x => x.trimisa === 'push' && pushActiv() && CHIT_START && x.cand > CHIT_START && !PRIMITE.has(x.id) && Date.now() - Date.parse(x.cand) > 20 * 60e3 && Date.now() - Date.parse(x.cand) < 7 * 864e5
   && !(nativDin() && x.cand < nativDin());
-// prin Chrome, deși aplicația are notificările ei: Firebase a refuzat (vezi Setări → Verificarea pornirii → Erori ocolite)
+// prin Chrome, deși aplicația are notificările ei: Firebase a refuzat (vezi Setări → Avansat → Verificarea pornirii → Erori ocolite)
 const prinRezerva = x => x.trimisa === 'push' && !!nativDin() && x.cand >= nativDin() && Date.now() - Date.parse(x.cand) < 7 * 864e5;
 function vNoutati(){
   const l = listaNout(), f = S.notifFiltru || 'toate', vaz = NOUT_ANT ?? (S.notifVazut || '');
@@ -2030,7 +2033,7 @@ function vNoutati(){
   let h = `<div class="cel-pagehead cel-news cel-dossier"><div><h1 class="cel-title">Noutăți</h1><p class="cel-intro">${esc(introNoutati(l, noi))}</p></div><div class="cel-news-stats"><div><strong>${noi}</strong><span>noi</span></div><div><strong>${l.length}</strong><span>în 60 de zile</span></div></div></div>`;
   if (NOTIF === null) return h + urmarescHTML() + ecranIlustrat({tip:'gol', titlu:'Aici apar semnalele noi', text:'Ocaziile de cumpărare, mișcările mari și semnalele noi găsite de analist rămân aici 60 de zile, chiar dacă ai șters notificarea de pe telefon. Primele apar după următoarea analiză.'});
   if (rez) h += `<div class="card pz galben"><div class="pzt">${ic('bec')}<b>${rez === 1 ? 'O notificare a plecat' : rez + ' notificări au plecat'} prin Chrome, nu prin aplicație</b></div>
-    <div class="sub">Trimiterea directă în aplicație (Firebase) n-a mers, așa că s-a folosit rezerva prin Chrome, care poate să nu ajungă. Motivul exact e în Setări → Verificarea pornirii → Erori ocolite. Dacă se repetă, activează din nou notificările din Setări → Notificări.</div></div>`;
+    <div class="sub">Trimiterea directă în aplicație (Firebase) n-a mers, așa că s-a folosit rezerva prin Chrome, care poate să nu ajungă. Motivul exact e în Setări → Avansat → Verificarea pornirii → Erori ocolite. Dacă se repetă, activează din nou notificările din Setări → Notificări.</div></div>`;
   else if (nep) h += `<div class="card pz galben"><div class="pzt">${ic('bec')}<b>${nep === 1 ? 'O notificare n-a ajuns' : nep + ' notificări n-au ajuns'} pe telefon</b></div>
     <div class="sub">De obicei, telefonul oprește Chrome în fundal ca să economisească bateria. Le găsești oricum aici.</div>
     <div class="pzb"><button class="btn sm" data-c="${A('ghidFundal')}">Cum repari</button></div></div>`;
@@ -3286,7 +3289,7 @@ function ecraneAn(an){
     e.push({ cls:'p-reper', eti:`Față de ${r.reper.nume}`, titlu: egal ? `Ești la egalitate cu ${esc(r.reper.nume)}.` : d>0 ? `Ai cu ${L(d)} lei mai mult decât cu ${esc(r.reper.nume)}.` : `Cu ${esc(r.reper.nume)} aveai cu ${L(-d)} lei mai mult.`,
       corp: `<div class="pov-bare-h an"><div><span>Tu</span><i style="--w:${(b.valoare/mx*100).toFixed(1)}%"></i><b class="num">${L(b.valoare)} lei</b></div><div class="rep"><span>${esc(r.reper.nume)}</span><i style="--w:${(r.reper.valoare/mx*100).toFixed(1)}%"></i><b class="num">${L(r.reper.valoare)} lei</b></div></div>
         <p>Aceleași depuneri, în aceleași zile, toate în ${esc(r.reper.nume)}. ${egal||d>0?'E prea puțin timp ca să spună dacă alegerile tale bat piața.':'E prea puțin timp pentru o concluzie, dar e motivul pentru care banii noi merg întâi în fond.'}</p>
-        ${r.reper.vechi>0?`<p class="pov-not">Simulare fără comisioane. Cei ${L(r.reper.vechi)} lei depuși înainte de ${esc(ziRo(r.reper.dinZiua))} sunt socotiți la prețul de atunci.</p>`:'<p class="pov-not">Simulare, fără comisioane.</p>'}` }); }
+        ${r.reper.vechi>0?`<p class="pov-not">Simulare fără comisioane. Cei ${L(r.reper.vechi)} lei depuși înainte de ${esc(ziRo(r.reper.dinZiua))} sunt socotiți la prețul de atunci.</p>`:`<p class="pov-not">Simulare, fără comisioane.${reperNota(b.dela)}</p>`}` }); }
   if (r.sus.length || r.jos.length) { const li = (x,k) => { const p = pozDupa(x.s), n = String(x.s).startsWith('#')||x.s==='altele' ? 'Poziție închisă' : x.s.replace(/\..*$/,''), et = x.deschis && x.vandut ? 'deținută și vândută parțial' : x.vandut ? 'vândută' : 'încă o ai';
       return `<li class="${k}">${p?avatar(p,'pov-av'):`<span class="av sic2 pov-av" style="--c:var(--acc)">${n==='Poziție închisă'?ic('portofel'):esc(n.slice(0,4))}</span>`}<span class="nm"><b>${esc(n)}</b><small>${et}</small></span><span class="vl num"><b>${sL(x.lei)} lei</b></span></li>`; };
     const t = r.sus[0], j = r.jos[0], nm = x => String(x.s).startsWith('#')||x.s==='altele'?'o poziție închisă':esc(x.s.replace(/\..*$/,''));
@@ -3736,7 +3739,7 @@ function misiuneLuna(plan, s, dateComplete = true){
   const luna = LUNI_RO[+LUNA().slice(5)-1];
   const extras = (inv===null||dinExtras)&&!ePCcitire()&&!SNAP.demo;
   const acop = lunaAcoperita();
-  if (!n && !facut) return `<div class="card pmis scurt" aria-labelledby="planul-lunii">
+  if (!n && (!facut || conf)) return `<div class="card pmis scurt" aria-labelledby="planul-lunii">
     <div class="pm-antet"><div><div class="lbl cel-period">${luna}</div><h2 class="cel-title" id="planul-lunii">Planul lunii</h2></div><button class="btn ghost" data-c="${A('profDeschide')}">Schimbă bugetul</button></div>
     <dl class="pm-buget num">${[['Buget',lei(s)],...(lunaBani()?.noi!=null?[['Bani noi',lei(lunaBani().noi,0)]]:[]),['Cumpărat',inv===null?((acop||lunaMutata())?`≈ ${lei((acop||lunaMutata()).investit,0)}`:'neconfirmat'):lei(inv)],...(ramasSuma===null?[]:[['Rămas',lei(ramasSuma)]])].map(([et,v])=>`<div><dt>${et}</dt><dd>${v}</dd></div>`).join('')}</dl>
     ${extras&&dinExtras?`<button class="link pm-extras" data-c="${A('extrasLunar')}">Verifică din nou extrasele ›</button>`:''}</div>`;
@@ -3939,25 +3942,30 @@ function cautaTermen(v){ const q=fara(v.trim()), el=$('glr'); if(!el) return;
   if (!q) { el.innerHTML=''; return; }
   const r = Object.entries(GLOS).filter(([k,g])=>!GLOS_ASCUNSE.includes(k) && fara(g[0]+' '+g[1]+' '+(g[2]||'')).includes(q)).sort((a,b)=>glosScor(b,q)-glosScor(a,q)).slice(0,6);
   el.innerHTML = r.length ? `<div class="card grp" style="margin-top:8px">${r.map(([k,g])=>`<button class="it" data-c="${A('termen',k)}"><span class="tx"><b>${esc(g[0])}</b><small>${esc(g[1].slice(0,80))}…</small></span><span class="ch">${ic('chev')}</span></button>`).join('')}</div>` : `<div class="sub" style="padding:8px 4px">Niciun termen găsit.</div>`; }
+// v0.88: o singură lecție sus. Întâi cea legată de ce se întâmplă în portofoliu, apoi următoarea necitită din drum; după ce le-ai citit pe toate, una de recitit.
+function lectiaAleasa(){
+  const p = lectiaPotrivita(); if (p) return { l:p.l, motiv:p.motiv, eti:'Potrivită pentru azi', act:A('deschideLectiePotrivita',p.l.id) };
+  const l = lectiaZilei(); return { l, motiv:l.k, eti:citit(l.id)?'De recitit':'Lecția următoare', act:A('deschideLectie',l.id) };
+}
+function lectieCard(){ const { l, motiv, eti, act } = lectiaAleasa();
+  return `<div class="card hcard lsus"><div class="lbl">${eti}</div><h2 class="fd">${esc(l.t)}</h2><p>${esc(motiv)}</p>
+    <button class="btn" data-c="${act}">${citit(l.id)?'Recitește':'Citește'} · 2 minute</button><div class="sub">${esc(l.m.t)}</div></div>`; }
 function vInvata(){
-  const t = TOATE_LECTIILE(), n = t.filter(l=>citit(l.id)).length, lz = lectiaZilei(), ord = MODULE_ORD(), niv = nivelTau();
+  const t = TOATE_LECTIILE(), n = t.filter(l=>citit(l.id)).length, ord = MODULE_ORD(), niv = nivelTau();
   const teste = Object.keys(S.quiz||{}).length, pct = Math.round(n/t.length*100), nivI = CURS.findIndex(c=>c.n===niv);
   // 1) Academia ta: nivelul, drumul prin cele trei niveluri și lecția următoare
-  let h = `<div class="cel-pagehead cel-study"><h1 class="cel-title">Învață</h1><p>Lecții, exerciții și simulări</p></div><div class="card hcard learn acad">
+  let h = `<div class="cel-pagehead cel-study"><h1 class="cel-title">Învață</h1><p>O lecție azi, restul când ai timp</p></div>${lectieCard()}<div class="card learn acad scurt">
     <div class="acs"><div class="acr">${inel(pct,'--pos')}</div><div style="min-width:0"><div class="lbl">Nivelul tău</div><div class="acn fd">${niv}</div>
       <div class="acst num"><span><b>${n}</b>/${t.length} lecții</span><span><b>${teste}</b>/${ord.length} teste</span></div></div></div>
-    <div class="acd" aria-label="Drumul prin niveluri">${CURS.map((c,i)=>`<div class="acp ${i<nivI||niv==='Absolvent'?'gata':i===nivI?'aici':''}"><i>${i<nivI||niv==='Absolvent'?'✓':i+1}</i><span>${c.n}</span></div>`).join('<b class="acl"></b>')}</div>
-    <button class="btn acb" data-c="${A('deschideLectie',lz.id)}"><span class="acbi">${ic('play')}</span><span class="acbt"><small>${n?'Continuă':'Începe'} · ~2 minute</small><b>${esc(lz.t)}</b></span></button></div>
-  <div class="srch">${ic('carte')}<input id="gls" placeholder="Caută un termen: ETF, RSI, impozit…" data-in="${A('cautaTermen','$val')}" autocomplete="off"></div><div id="glr"></div>`;
+    <div class="acd" aria-label="Drumul prin niveluri">${CURS.map((c,i)=>`<div class="acp ${i<nivI||niv==='Absolvent'?'gata':i===nivI?'aici':''}"><i>${i<nivI||niv==='Absolvent'?'✓':i+1}</i><span>${c.n}</span></div>`).join('<b class="acl"></b>')}</div></div>`;
   // 2) Exersează și aplică: lecția potrivită, recapitularea, simulatorul, dicționarul
-  { const lp = lectiaPotrivita(), rc = recapitulareAzi(), tile = (cls, k, ico, et, tit, sub, act) => `<button class="card lz atile ${cls}" style="--k:var(${k})" data-c="${act}"><span class="tic">${ic(ico)}</span><span class="atx"><small class="lbl">${et}</small><b>${tit}</b>${sub?`<small class="sub">${sub}</small>`:''}</span></button>`;
+  { const rc = recapitulareAzi(), tile = (cls, k, ico, et, tit, sub, act) => `<button class="card lz atile ${cls}" style="--k:var(${k})" data-c="${act}"><span class="tic">${ic(ico)}</span><span class="atx"><small class="lbl">${et}</small><b>${tit}</b>${sub?`<small class="sub">${sub}</small>`:''}</span></button>`;
     h += `<div class="sec"><h2>Exersează și aplică</h2></div><div class="agrid">`;
-    if (lp) h += tile('lat', '--opor', lp.l.m.ic, 'Potrivită acum', esc(lp.l.t), esc(lp.motiv), A('deschideLectiePotrivita',lp.l.id));
     if (rc) h += tile('', '--acc2', 'stea', 'Recapitulare', 'O întrebare de recapitulare', esc(TOATE_LECTIILE().find(x=>x.id===rc)?.t||''), A('arataRecap',rc));
     { const e = S.exercitii; h += tile('', '--pos', 'tinta', 'Exerciții', 'Cu cifrele tale de azi', e ? `ultima rundă: ${e.ultimScor}` : '6 întrebări despre portofoliul tău', A('exercitii')); }
     h += tile(rc ? 'lat' : '', '--s2', 'puls', 'Simulator', 'Ce s-ar fi întâmplat dacă', 'lunar sau o dată, crize, panică sau răbdare, costuri', A('simulator'));
     h += tile('lat', '--acc', 'carte', 'Dicționar', 'Ce înseamnă ETF, randament, inflație', `${Object.keys(GLOS).filter(k=>!GLOS_ASCUNSE.includes(k)).length} de termeni, cu exemple`, A('glosar'));
-    h += `</div>`; }
+    h += `</div><div class="srch">${ic('carte')}<input id="gls" placeholder="Caută un termen: ETF, RSI, impozit…" data-in="${A('cautaTermen','$val')}" autocomplete="off"></div><div id="glr"></div>`; }
   // 3) Drumul tău: nivelurile ca etape, modulele ca stații, cu progres
   h += `<div class="sec"><h2>Module și progres</h2><span class="sub">${pct}% parcurs</span></div><div class="drum d2">`;
   let curent = false;
@@ -4594,30 +4602,48 @@ function sanatate(){
     {n:'Diversificarea pe sectoare', v:tp<=pr.maxTema?25:25*pr.maxTema/tp, t:tp?`cel mai mare sector: ${nf(tp,1)}% (plafon ${pr.maxTema}%)`:'niciun sector peste plafon', l:'tema'},
     {n:'Mărimea pozițiilor', v:!top||top.pondere<=pr.maxActiune?25:25*pr.maxActiune/top.pondere, t:top?`cea mai mare: ${top.symbol}, ${nf(top.pondere,1)}% (plafon ${pr.maxActiune}%)`:'–', l:'pondere'},
     {n:'Moneda', v:usd<=DOLAR_MAX?25:25*DOLAR_MAX/usd, t:`${nf(usd,1)}% în dolari, inclusiv partea americană din ETF-uri`, l:'moneda'}];
+  F.forEach((f,k)=>{ f.pas = pasSanatate(k, { etf, tn, tp, top, usd }); });
   const sc = Math.round(F.reduce((a,f)=>a+f.v,0));
   return { sc, F, et: sc>=80?['Solid','--pos']:sc>=60?['Bun, cu ajustări','--acc']:sc>=40?['Dezechilibrat','--warn']:['Concentrat, riscant','--neg'] };
 }
+// v0.88: un pas concret pentru fiecare criteriu. Doar din bani noi, fără vânzări, și la prețurile de azi. x = lei care trebuie puși în altă parte.
+function pasSanatate(k, d){
+  const pr = P(), T = SNAP.totalRON, plan = ['Vezi planul', A('dupaInchidere','go','plan')], baza = pr.etfBaza || 'VWCE', L = x => S.privat ? '•••' : nf(Math.ceil(x/10)*10,0);
+  const cat = (x, unde='') => { const n = Math.ceil(x/Math.max(pr.contributieTipica||0,1)), a = Math.round(n/12); return `~${L(x)} lei${unde}${pr.contributieTipica>0 ? n<=1 ? ', cât depui într-o lună' : n<24 ? `, cam ${n} ${de(n)}luni de depuneri` : `, cam ${a} ${de(a)}ani de depuneri` : ''}`; };
+  if (!(T>0)) return null;
+  if (k===0) { const t = pr.tintaETF/100, x = (t*T - d.etf/100*T)/(1-t); if (!(t>0) || t>=1 || x<=T*.005) return null; return { t:`Pune banii noi întâi în ${esc(baza)}: mai lipsesc ${cat(x)}.`, b:plan }; }
+  if (k===1) { const c = pr.maxTema/100, x = d.tp/100*T/c - T; if (!(d.tp>pr.maxTema)) return null; const n = SNAP.pozitii.filter(p=>!p.etf && !p.virtual && p.tema===d.tn).sort((a,b)=>b.pondere-a.pondere).map(p=>p.symbol);
+    return { t:`Nu mai cumpăra din „${esc(d.tn)}”${n.length?` (${esc(n.slice(0,3).join(', '))}${n.length>3?` și încă ${n.length-3}`:''})`:''}. Coboară sub plafon după ${cat(x,' puși în altă parte')}.`, b:plan }; }
+  if (k===2) { const p = d.top, c = pr.maxActiune/100; if (!p || !(p.pondere>pr.maxActiune)) return null; const alte = SNAP.pozitii.filter(q=>!q.etf && !q.virtual && q!==p && q.pondere>pr.maxActiune).map(q=>q.symbol);
+    return { t:`Nu mai cumpăra ${esc(p.symbol)}. Coboară sub plafon după ${cat(p.pondere/100*T/c - T,' puși în altă parte')}.${alte.length?` La fel pentru ${esc(alte.slice(0,3).join(', '))}.`:''}`, b:['Vezi '+esc(p.symbol), A('detaliu',p.symbol)] }; }
+  if (!(d.usd>DOLAR_MAX)) return null;
+  return { t:`Când alegi între două idei la fel de bune, ia-o pe cea din afara SUA. Coboară sub ${DOLAR_MAX}% după ${cat(d.usd/100*T/(DOLAR_MAX/100) - T,' puși în alte monede')}.`, b:['Vezi monedele', A('deschideSect','monede')] };
+}
+const pasHTML = f => f.pas ? `<span class="san-pas"><b>Ce faci:</b> ${f.pas.t}</span>` : f.v>=24.9 ? '<span class="san-pas ok">E în regulă, nu ai nimic de făcut.</span>' : '';
+const pasBtn = f => f.pas ? `<button class="btn ghost sm" data-c="${f.pas.b[1]}">${f.pas.b[0]}</button>` : '';
 const kF = v => v>=22?'--pos':v>=15?'--acc':v>=9?'--warn':'--neg';
 // v0.56: sănătatea ca un mic sistem: scorul în inel, cele 4 criterii ca planete pe orbită, colorate după stare.
 // Atingerea unei planete arată explicația ei sub inel (fără redesenare); „Detalii” deschide foaia completă.
 const SAN_IC = ['glob','harta','tinta','monede'], SAN_UNG = [-140,-40,40,140];
-let SAN_SEL = 0;
+let SAN_SEL = null; // null = criteriul cel mai slab
+const sanSlab = F => F.reduce((m,f,i)=>f.v<F[m].v-.01?i:m, 0);
+const sanText = f => `<b><i style="background:var(${kF(f.v)})"></i>${esc(f.n)}</b><span>${esc(f.t)}</span>${pasHTML(f)}${pasBtn(f)}`;
 function sanatateOrbita(sn){
   if (!SNAP.totalRON || SNAP.incomplet) return '<div class="card sub">Scorul are nevoie de un portofoliu cu date complete.</div>';
-  const R = 52, C = 2*Math.PI*R, v = Math.max(0, Math.min(100, sn.sc))/100*C, f = sn.F[SAN_SEL] || sn.F[0];
+  const R = 52, C = 2*Math.PI*R, v = Math.max(0, Math.min(100, sn.sc))/100*C, sel = sn.F[SAN_SEL] ? SAN_SEL : sanSlab(sn.F), f = sn.F[sel];
   const pl = sn.F.map((x,k)=>{ const a=(SAN_UNG[k]-90)*Math.PI/180, l=50+43*Math.cos(a), t=50+40*Math.sin(a);
-    return `<button class="spl ${k===SAN_SEL?'on':''}" style="left:${l.toFixed(1)}%;top:${t.toFixed(1)}%;--k:var(${kF(x.v)})" aria-label="${esc(x.n)}" aria-pressed="${k===SAN_SEL}" data-c="${A('sanPlaneta',k)}"><i>${ic(SAN_IC[k])}</i><span>${esc(x.n.split(' ')[0].replace(/-ul$/,''))}</span></button>`; }).join('');
+    return `<button class="spl ${k===sel?'on':''}" style="left:${l.toFixed(1)}%;top:${t.toFixed(1)}%;--k:var(${kF(x.v)})" aria-label="${esc(x.n)}" aria-pressed="${k===sel}" data-c="${A('sanPlaneta',k)}"><i>${ic(SAN_IC[k])}</i><span>${esc(x.n.split(' ')[0].replace(/-ul$/,''))}</span></button>`; }).join('');
   return `<div class="card erou sorb" style="--zi:var(${sn.et[1]})"><div class="row"><h2 class="sorb-titlu">Sănătatea portofoliului</h2><button class="link" data-c="${A('deschideSect','sanatate')}">Detalii</button></div>
     <div class="sorb-continut">
     <div class="sorbc"><svg viewBox="0 0 300 260" aria-hidden="true"><defs><linearGradient id="sgr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--g1)"/><stop offset=".55" stop-color="var(--g2)"/><stop offset="1" stop-color="var(--g3)"/></linearGradient></defs>
       <ellipse cx="150" cy="130" rx="129" ry="104" class="sorbe"/><circle cx="150" cy="130" r="${R}" class="sorbf"/>
       <circle cx="150" cy="130" r="${R}" fill="none" stroke="url(#sgr)" stroke-width="11" stroke-linecap="round" stroke-dasharray="${v.toFixed(1)} ${(C-v).toFixed(1)}" transform="rotate(-90 150 130)"/>
       <text x="150" y="144" text-anchor="middle" class="sorbn">${sn.sc}</text><text x="150" y="206" text-anchor="middle" class="sorbl" style="fill:var(${sn.et[1]})">${esc(sn.et[0])}</text></svg>${pl}</div>
-    <div class="sorbt" aria-live="polite"><b><i style="background:var(${kF(f.v)})"></i>${esc(f.n)}</b><span>${esc(f.t)}</span></div></div></div>`;
+    <div class="sorbt" aria-live="polite">${sanText(f)}</div></div></div>`;
 }
 function sanPlaneta(k){ const sn = sanatate(); if (!sn.F[k]) return; SAN_SEL = k; vib(); const f = sn.F[k], c = document.querySelector('#v .sorb'); if (!c) return;
   c.querySelectorAll('.spl').forEach((b,i)=>{ b.classList.toggle('on', i===k); b.setAttribute('aria-pressed', i===k); });
-  c.querySelector('.sorbt').innerHTML = `<b><i style="background:var(${kF(f.v)})"></i>${esc(f.n)}</b><span>${esc(f.t)}</span>`; }
+  c.querySelector('.sorbt').innerHTML = sanText(f); }
 function inel(sc, col){ const r=34, C=2*Math.PI*r; return `<svg width="88" height="88" viewBox="0 0 88 88" aria-hidden="true"><circle cx="44" cy="44" r="${r}" fill="none" stroke="var(--panel2)" stroke-width="9"/>${sc>0?'':'<!--'}<circle cx="44" cy="44" r="${r}" fill="none" stroke="var(${col})" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(C*sc/100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 44 44)"/>${sc>0?'':'-->'}<text x="44" y="50" text-anchor="middle" font-size="22" font-weight="800" fill="var(--ink)" class="num">${sc}</text></svg>`; }
 // Școala de investiții: lecții scurte, fiecare cu cifrele tale.
 function lectii(){
@@ -4649,14 +4675,14 @@ function sectiuniAnaliza(){
   const sn = sanatate();
   h += `<div class="sec" style="margin-top:8px"><h2>Sănătatea portofoliului</h2></div><div class="card">
     <div class="scor">${inel(sn.sc, sn.et[1])}<div><div style="font-size:var(--t4);font-weight:800;color:var(${sn.et[1]})">${sn.et[0]}</div><div class="sub" style="margin-top:4px">Scor din 100, după regulile profilului tău (orizont ${pr.orizontAni} ${de(pr.orizontAni)}${pr.orizontAni===1?'an':'ani'}). Nu spune cât câștigi, ci cât de echilibrat e riscul.</div></div></div>
-    <div style="margin-top:8px">${sn.F.map(f=>`<div class="fx" style="--k:var(${kF(f.v)})" data-c="${A('termen',f.l)}"><i class="d"></i><div><div style="font-weight:650;font-size:var(--t2)">${f.n}</div><div class="sub">${esc(f.t)}</div></div><b class="num" style="color:var(${kF(f.v)})">${Math.round(f.v)}/25</b></div>`).join('')}</div>
+    <div style="margin-top:8px">${sn.F.map(f=>`<div class="fx" style="--k:var(${kF(f.v)})" data-c="${A('termen',f.l)}"><i class="d"></i><div><div style="font-weight:650;font-size:var(--t2)">${f.n}</div><div class="sub">${esc(f.t)}</div><div class="san-l">${pasHTML(f)}${pasBtn(f)}</div></div><b class="num" style="color:var(${kF(f.v)})">${Math.round(f.v)}/25</b></div>`).join('')}</div>
     <div class="sub" style="margin-top:8px">Din pozițiile citite în analiza de ${esc(cand(SNAP.generat))}. După o cumpărare sau o vânzare, scorul se schimbă la următoarea analiză: seara, automat, sau când apeși „Rulează analiza”.</div></div>`;
   O.sanatate=h; h='';
   // 2) Tu față de totul în VWCE
   h += `<div class="sec"><h2>Tu față de totul în ${RP()} ${q('fantoma')}</h2></div><div class="card">${comparator?`
     <div class="row num"><div><div class="lbl">Diferență estimată</div><div class="hero ${cls(comparator.diferenta)}" style="font-size:var(--t5)">${sgL(comparator.diferenta,0)}<small>lei</small></div></div>
       <div style="text-align:right" class="sub">${ziRo(comparator.start)} – ${ziRo(comparator.asOf)}<br>${RP()}: ${lei(comparator.valoare,0)}</div></div>
-    <div class="sub">Simulare pe aceleași fluxuri, la prețurile de închidere disponibile și cursul istoric.</div>`
+    <div class="sub">Simulare pe aceleași fluxuri, la prețurile de închidere disponibile și cursul istoric.${reperNota(comparator.start)}</div>`
     :`<div class="sub">Comparația necesită istoricul complet al fluxurilor și cotații comparabile pentru ${RP()}.</div>`}</div>`;
   O.vwce=h; h='';
   // 3) De unde vine câștigul
@@ -5958,7 +5984,7 @@ let CALC_F = null, CALC_MOD = 'meu';
 function conectCalcFoaie(sesiune){
   const alt = are_seif(), ses = sesiune === true || alt; CALC_F = null; CALC_MOD = ses ? 'sesiune' : 'meu';
   openSheet(`${capFoaie('ecran','Conectează acest calculator','cu fișierul și codul de pe telefon')}
-    <div class="sub" style="line-height:1.55">Pe telefon: Setări → Securitate → <b>Calculatoare</b>. Telefonul îți dă un fișier și un cod. Ce poate face calculatorul (toate funcțiile sau doar citire) ai ales pe telefon.</div>
+    <div class="sub" style="line-height:1.55">Pe telefon: Setări → Avansat → <b>Calculatoare</b>. Telefonul îți dă un fișier și un cod. Ce poate face calculatorul (toate funcțiile sau doar citire) ai ales pe telefon.</div>
     <div style="margin-top:12px">${pasG(1, 'Fișierul de pe telefon', '<button class="btn ghost sm" id="cfb" style="width:100%;margin-top:8px" data-c="'+A('alegeFisCalc')+'">Alege fișierul analist-calculator-….json</button>')}
     ${pasG(2, 'Codul de pe telefon', '<input id="ccod" class="num" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="29" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" style="margin-top:8px">')}
     ${pasG(3, 'Cum rămâne', ses
@@ -5978,7 +6004,7 @@ function alegeFisCalc(){
     if (f.size > 300000) { toast('Fișierul e prea mare pentru un fișier de calculator.'); return; }
     let c; try { c = JSON.parse(await f.text()); } catch(e) { toast('Fișierul nu poate fi citit.'); return; }
     const b = (x, min, max) => typeof x === 'string' && B64.test(x) && x.length >= min && x.length <= max;
-    if (c?.tip === 'analist-seif') { toast('Acesta e o copie a seifului telefonului. Pe calculator folosește fișierul din Setări → Calculatoare.'); return; }
+    if (c?.tip === 'analist-seif') { toast('Acesta e o copie a seifului telefonului. Pe calculator folosește fișierul din Setări → Avansat → Calculatoare.'); return; }
     if (c?.tip !== 'analist-calculator' || c.format !== 1 || !Number.isInteger(c.iter) || c.iter < 100000 || c.iter > 10000000 || !b(c.sare,24,24) || !b(c.iv,16,16) || !b(c.ct,40,300000)) { toast('Fișierul nu e un fișier de calculator Analist.'); return; }
     CALC_F = c; const e = $('cfb'); if (e) { e.textContent = '✓ ' + f.name.slice(0, 60); e.classList.add('ok'); } };
   inp.click();
@@ -6023,29 +6049,33 @@ function cheieExistenta(){ const k=($('fdk').value||'').trim(); try { if(unb64ur
 const STAREI = {ok:['✓','--pos'],eroare:['✗','--neg'],lipsa:['!','--warn'],optional:['○','--mut']};
 const NUMEC = {seif:'Cheia de date (DATA_KEY)',t212:'Trading 212',etoro:'eToro',finnhub:'Finnhub',push:'Notificări pe telefon',bnr:'Curs BNR'};
 // Setări pe calculatorul „de la muncă”: doar citire. Fără analiză la cerere, notificări, amprentă sau oprire de urgență (se fac de pe telefon).
+// v0.88: în față stă ce folosești; restul e la „Avansat”. Orice rând cu o problemă urcă singur la „De rezolvat”, ca să nu rămână ascuns.
+let SET_AV = false;
+function setAvansat(){ SET_AV = !SET_AV; vib(); const b = $('setav'), l = $('setavl'); if (!b || !l) return; b.setAttribute('aria-expanded', SET_AV); l.hidden = !SET_AV; }
+function setariGrupe(randuri){ // [grup, are o problemă, html]
+  const l = randuri.filter(Boolean), g = k => l.filter(([x,pr])=>k==='rau' ? pr : !pr && x===k).map(x=>x[2]).join(''), gr = (t,k) => g(k) ? `<div class="sec"><h2>${t}</h2></div><div class="card grp">${g(k)}</div>` : '';
+  return `${gr('De rezolvat','rau')}${gr('Aplicația','app')}${gr('Securitate','sec')}
+    <div class="card grp setav"><button class="it" id="setav" style="--k:var(--mut)" aria-expanded="${SET_AV}" aria-controls="setavl" data-c="${A('setAvansat')}"><span class="ib2">${ic('setari')}</span><span class="tx"><b>Avansat</b><small>analiza, conexiunile, exportul și ce folosești rar</small></span><span class="ch">${ic('chev')}</span></button>
+      <div id="setavl" ${SET_AV?'':'hidden'}>${g('av')}</div></div>`;
+}
 function setariPC(rau, ok, z, avert){
   const ses = SESIUNE(), d = V.pc?.dispozitiv || 'calculator';
   return `<div class="card" style="display:flex;gap:16px;align-items:center;margin-top:8px">${LOGO_VIU()}<div><div style="font-size:var(--t4);font-weight:800">Analist${S.nume?' · '+esc(S.nume):''}</div><div class="sub">${ses?'Sesiune fără urme':esc(d)} · doar citire · ${APP_VER}</div>
       <div class="sub" style="margin-top:4px;color:var(${rau?'--neg':'--pos'})">${rau?`${rau} ${rau===1?'conexiune are':'conexiuni au'} probleme`:`${ok} conexiuni active · date criptate`}</div></div></div>
     <div class="card sub" style="line-height:1.55">Pe acest calculator, Analist doar citește. Analiza, planul, alertele și notificările se schimbă de pe telefon; aici apar la următoarea actualizare.${ses?' <b class="ink2">Nimic nu se salvează pe acest calculator.</b> Sesiunea se închide după 5 minute fără activitate sau când închizi tabul.':''}</div>
-    <div class="sec"><h2>Analiza</h2></div>
-    <div class="card grp">
-      ${rowS(rau?'--neg':'--pos','link','Conexiuni', rau ? `<span style="color:var(--neg)">${rau} cu probleme</span>` : `${ok} active`, null, ['conexiuniFoaie'])}
-      ${SNAP?(()=>{ const vp = verificareProbleme(), n = vp.randament.length + vp.curs.length; return rowS(n?'--warn':'--pos','scut','Verificarea cifrelor', n ? `<span style="color:var(--warn)">${n} de verificat</span>` : 'randamentul și cursul, pe altă cale', null, ['verificareFoaie']); })():''}
-      ${rowS(z!=null&&z<=30?'--warn':'--s4','lacat','Tokenul calculatorului', z==null?'data expirării nu e cunoscută':z<=0?'<span style="color:var(--neg)">a expirat: fă un fișier nou de pe telefon</span>':z<=30?avert(`expiră pe ${esc(ziLunga(S.tokenExp))}`):`expiră pe ${esc(ziLunga(S.tokenExp))}`,'<span></span>')}</div>
-    <div class="sec"><h2>Securitate</h2></div>
-    <div class="card grp">
-      ${rowS('--acc','lacat',ses?'Închide sesiunea':'Blochează acum', ses?'nu rămâne nimic pe calculator':'singură după 2 minute în fundal sau 10 fără activitate',null,['blocheazaAcum'])}
-      ${ses?'':rowS(PAROLA_SCURTA?'--warn':'--s5','scut','Parola și cheile', PAROLA_SCURTA?avert(`parola are sub ${PAROLA_MIN} caractere`):'parola acestui calculator',null,['parolaFoaie'])}
-      ${rowS(SEC()?.alarme?.some(a=>a.nivel==='critic')?'--neg':'--pos','scut','Paza tranzacțiilor', SEC()?.garda?(alarmeActive().length?avert(`${alarmeActive().length} de verificat`):'activă · analiza doar citește'):'apare după prima analiză nouă',null,['pazaDetalii'])}</div>
-    <div class="sec"><h2>Aplicația</h2></div>
-    <div class="card grp">
-      ${rowS('--acc','paleta','Aspect', `${({auto:'tema automată',dark:'întunecată',light:'luminoasă'})[S.tema]||'tema automată'} · ${incepator()?'mod începător':'mod complet'}`,null,['aspectFoaie'])}
-      ${rowS('--acc','descarca','Exportă datele','JSON și CSV: poziții, evoluție, vânzări, dividende',null,['exportFoaie'])}
-      ${rowS('--s4','info','Ajutor','gesturi, turul aplicației, versiunea',null,['ajutorFoaie'])}
-      ${rowS('--acc','carte','Dicționar','ce înseamnă ETF, randament, inflație și altele',null,['glosar'])}
-      ${rowS('--s4','carte','Drepturi de autor și licență','© Constantin Enache',null,['drepturiAutor'])}</div>
-    ${ses?'':`<div class="card grp" style="margin-top:16px">${rowS('--neg','extern','Deconectează calculatorul','șterge seiful de pe acest calculator',null,['deconecteaza'])}</div>`}
+    ${setariGrupe([
+      ['app', false, rowS('--acc','paleta','Aspect', `${({auto:'tema automată',dark:'întunecată',light:'luminoasă'})[S.tema]||'tema automată'} · ${incepator()?'mod începător':'mod complet'}`,null,['aspectFoaie'])],
+      ['app', false, rowS('--s4','info','Ajutor','gesturi, turul aplicației, versiunea',null,['ajutorFoaie'])],
+      ['app', false, rowS('--acc','carte','Dicționar','ce înseamnă ETF, randament, inflație și altele',null,['glosar'])],
+      ['sec', false, rowS('--acc','lacat',ses?'Închide sesiunea':'Blochează acum', ses?'nu rămâne nimic pe calculator':'singură după 2 minute în fundal sau 10 fără activitate',null,['blocheazaAcum'])],
+      !ses && ['sec', PAROLA_SCURTA, rowS(PAROLA_SCURTA?'--warn':'--s5','scut','Parola și cheile', PAROLA_SCURTA?avert(`parola are sub ${PAROLA_MIN} caractere`):'parola acestui calculator',null,['parolaFoaie'])],
+      ['av', rau>0, rowS(rau?'--neg':'--pos','link','Conexiuni', rau ? `<span style="color:var(--neg)">${rau} cu probleme</span>` : `${ok} active`, null, ['conexiuniFoaie'])],
+      SNAP && (()=>{ const vp = verificareProbleme(), n = vp.randament.length + vp.curs.length; return ['av', n>0, rowS(n?'--warn':'--pos','scut','Verificarea cifrelor', n ? `<span style="color:var(--warn)">${n} de verificat</span>` : 'randamentul și cursul, pe altă cale', null, ['verificareFoaie'])]; })(),
+      ['av', z!=null&&z<=30, rowS(z!=null&&z<=30?'--warn':'--s4','lacat','Tokenul calculatorului', z==null?'data expirării nu e cunoscută':z<=0?'<span style="color:var(--neg)">a expirat: fă un fișier nou de pe telefon</span>':z<=30?avert(`expiră pe ${esc(ziLunga(S.tokenExp))}`):`expiră pe ${esc(ziLunga(S.tokenExp))}`,'<span></span>')],
+      [ 'av', !!SEC()?.garda && alarmeActive().length>0, rowS(SEC()?.alarme?.some(a=>a.nivel==='critic')?'--neg':'--pos','scut','Paza tranzacțiilor', SEC()?.garda?(alarmeActive().length?avert(`${alarmeActive().length} de verificat`):'activă · analiza doar citește'):'apare după prima analiză nouă',null,['pazaDetalii'])],
+      ['av', false, rowS('--acc','descarca','Exportă datele','JSON și CSV: poziții, evoluție, vânzări, dividende',null,['exportFoaie'])],
+      ['av', false, rowS('--s4','carte','Drepturi de autor și licență','© Constantin Enache',null,['drepturiAutor'])],
+      !ses && ['av', false, rowS('--neg','extern','Deconectează calculatorul','șterge seiful de pe acest calculator',null,['deconecteaza'])]])}
     <button class="link copy" data-c="${A('drepturiAutor')}">© 2026${new Date().getFullYear()>2026?'–'+new Date().getFullYear():''} Constantin Enache. Toate drepturile rezervate.</button>`;
 }
 function vSetari(){
@@ -6060,41 +6090,35 @@ function vSetari(){
     return `<div class="card sethero">${LOGO_VIU()}<div><div style="font-size:var(--t3);font-weight:800">Analist <span class="sub" style="font-weight:500">${APP_VER}</span></div>
       <div class="sub" style="margin-top:4px;color:var(${rau?'--neg':'--pos'})">${rau?`${rau} ${rau===1?'conexiune are':'conexiuni au'} probleme`:`${ok} conexiuni active · date criptate`}</div></div></div>
     <div id="fislipsa"></div>
-    <div class="sec"><h2>Analiza</h2></div>
-    <div class="card grp">
-      ${rowS(cul(aSt),'refresh','Analiza automată', aSt==='ok' ? aTxt : avert(aTxt), null, ['automatFoaie'])}
-      ${rowS(rau?'--neg':'--pos','link','Conexiuni', rau ? `<span style="color:var(--neg)">${rau} cu probleme</span>` : `${ok} active`, null, ['conexiuniFoaie'])}
-      ${SNAP?(()=>{ const vp = verificareProbleme(), n = vp.randament.length + vp.curs.length; return rowS(n?'--warn':'--pos','scut','Verificarea cifrelor', n ? `<span style="color:var(--warn)">${n} de verificat</span>` : 'randamentul și cursul, pe altă cale', null, ['verificareFoaie']); })():''}
-      ${rowS('--acc','tinta','Reperul și fondul de bază',`${esc(P().reper||'VWCE')} · ${esc(P().etfBaza||'VWCE')}`,null,['fonduriSetari'])}
-      ${rowS('--pos','scut','Verificarea pornirii','tot ce trebuie să meargă, dintr-o privire',null,['verificaPornire'])}
-      ${rowS(z!=null&&z<=30?'--warn':'--s4','lacat','Tokenul GitHub', z==null?'schimbare și data expirării':z<=0?'<span style="color:var(--neg)">a expirat</span>':`expiră pe ${esc(ziLunga(S.tokenExp))}${S.tokenEstimat?' (estimat)':''}`,null,['tokenFoaie'])}</div>
-    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn ghost sm" style="flex:1;margin:0" data-c="${A('ruleaza')}">Rulează analiza acum</button></div>
-    <div class="sec"><h2>Notificări</h2></div>
-    <div class="card grp">${rowS(cul(pSt),'bec',`Notificări pe acest ${ePC()?'calculator':'telefon'}`, pSt==='ok'?pTxt:avert(pTxt),null,['notificariFoaie'])}</div>
-    <div class="sec"><h2>Securitate</h2></div>
-    <div class="card grp">
-      ${rowS('--pos','mana','Deblocare cu amprenta', bio?'activă pe acest telefon':'parola rămâne mereu variantă de rezervă', `<span class="sw ${bio?'on':''}"></span>`, bio?['dezactiveazaAmprenta']:['activeazaAmprenta']).replace('class="it"','class="it" id="bact"')}
-      ${rowS('--acc','lacat','Blochează acum','singură după 2 minute în fundal sau 10 fără activitate',null,['blocheazaAcum'])}
-      ${ePC()?'':rowS('--acc','ecran','Calculatoare', (V.calculatoare||[]).length ? `${V.calculatoare.length} ${V.calculatoare.length===1?'conectat':'conectate'}` : 'Analist pe PC, sincronizat cu telefonul',null,['calculatoareFoaie'])}
-      ${rowS(PAROLA_SCURTA?'--warn':'--s5','scut','Parola și cheile', PAROLA_SCURTA?avert(`parola are sub ${PAROLA_MIN} caractere`):'schimbă parola, copie de rezervă, cheia de date',null,['parolaFoaie'])}
-      ${rowS(SEC()?.alarme?.some(a=>a.nivel==='critic')?'--neg':'--pos','scut','Paza tranzacțiilor', SEC()?.garda?(alarmeActive().length?avert(`${alarmeActive().length} de verificat`):'activă · analiza doar citește'):'apare după prima analiză nouă',null,['pazaDetalii'])}
-      ${rowS('--neg','alerta','Oprire de urgență', S.kill?'<span style="color:var(--neg)">activă</span>':'oprește analiza și îți arată pașii',null,[S.kill?'pasiOprire':'confirmaOprire'])}</div>
-    <div class="sec"><h2>Aplicația</h2></div>
-    <div class="card grp">
-      ${rowS('--acc','paleta','Aspect', `${({auto:'tema automată',dark:'întunecată',light:'luminoasă'})[S.tema]||'tema automată'} · ${incepator()?'mod începător':'mod complet'}`,null,['aspectFoaie'])}
-      ${rowS('--acc','extern','Trading 212', t212M()==='play'?'se deschide prin Magazin Play':'se deschide direct în aplicație',null,['laboratorT212'])}
-      ${rowS('--acc','descarca','Exportă datele','JSON și CSV: poziții, evoluție, vânzări, dividende, jurnal',null,['exportFoaie'])}
-      ${rowS('--s4','info','Ajutor','gesturi, turul aplicației, versiunea',null,['ajutorFoaie'])}
-      ${rowS('--acc','carte','Dicționar','ce înseamnă ETF, randament, inflație și altele',null,['glosar'])}
-      ${rowS('--s4','carte','Drepturi de autor și licență','© Constantin Enache',null,['drepturiAutor'])}</div>
-    <div class="card grp" style="margin-top:16px">${rowS('--neg','extern','Deconectează telefonul','șterge seiful de pe acest telefon',null,['deconecteaza'])}</div>
+    ${setariGrupe([
+      ['app', false, rowS('--acc','paleta','Aspect', `${({auto:'tema automată',dark:'întunecată',light:'luminoasă'})[S.tema]||'tema automată'} · ${incepator()?'mod începător':'mod complet'}`,null,['aspectFoaie'])],
+      ['app', pSt!=='ok', rowS(cul(pSt),'bec',`Notificări pe acest ${ePC()?'calculator':'telefon'}`, pSt==='ok'?pTxt:avert(pTxt),null,['notificariFoaie'])],
+      ['app', false, rowS('--s4','info','Ajutor','gesturi, turul aplicației, versiunea',null,['ajutorFoaie'])],
+      ['app', false, rowS('--acc','carte','Dicționar','ce înseamnă ETF, randament, inflație și altele',null,['glosar'])],
+      ['sec', false, rowS('--pos','mana','Deblocare cu amprenta', bio?'activă pe acest telefon':'parola rămâne mereu variantă de rezervă', `<span class="sw ${bio?'on':''}"></span>`, bio?['dezactiveazaAmprenta']:['activeazaAmprenta']).replace('class="it"','class="it" id="bact"')],
+      ['sec', false, rowS('--acc','lacat','Blochează acum','singură după 2 minute în fundal sau 10 fără activitate',null,['blocheazaAcum'])],
+      ['sec', PAROLA_SCURTA, rowS(PAROLA_SCURTA?'--warn':'--s5','scut','Parola și cheile', PAROLA_SCURTA?avert(`parola are sub ${PAROLA_MIN} caractere`):'schimbă parola, copie de rezervă, cheia de date',null,['parolaFoaie'])],
+      ['sec', !!S.kill, rowS('--neg','alerta','Oprire de urgență', S.kill?'<span style="color:var(--neg)">activă</span>':'oprește analiza și îți arată pașii',null,[S.kill?'pasiOprire':'confirmaOprire'])],
+      ['av', aSt!=='ok', rowS(cul(aSt),'refresh','Analiza automată', aSt==='ok' ? aTxt : avert(aTxt), null, ['automatFoaie'])],
+      ['av', false, rowS('--acc','refresh','Rulează analiza acum','în GitHub, 1–2 minute',null,['ruleaza'])],
+      ['av', rau>0, rowS(rau?'--neg':'--pos','link','Conexiuni', rau ? `<span style="color:var(--neg)">${rau} cu probleme</span>` : `${ok} active`, null, ['conexiuniFoaie'])],
+      SNAP && (()=>{ const vp = verificareProbleme(), n = vp.randament.length + vp.curs.length; return ['av', n>0, rowS(n?'--warn':'--pos','scut','Verificarea cifrelor', n ? `<span style="color:var(--warn)">${n} de verificat</span>` : 'randamentul și cursul, pe altă cale', null, ['verificareFoaie'])]; })(),
+      ['av', false, rowS('--acc','tinta','Reperul și fondul de bază',`${esc(P().reper||'VWCE')} · ${esc(P().etfBaza||'VWCE')}`,null,['fonduriSetari'])],
+      ['av', false, rowS('--pos','scut','Verificarea pornirii','tot ce trebuie să meargă, dintr-o privire',null,['verificaPornire'])],
+      ['av', z!=null&&z<=30, rowS(z!=null&&z<=30?'--warn':'--s4','lacat','Tokenul GitHub', z==null?'schimbare și data expirării':z<=0?'<span style="color:var(--neg)">a expirat</span>':`expiră pe ${esc(ziLunga(S.tokenExp))}${S.tokenEstimat?' (estimat)':''}`,null,['tokenFoaie'])],
+      !ePC() && ['av', false, rowS('--acc','ecran','Calculatoare', (V.calculatoare||[]).length ? `${V.calculatoare.length} ${V.calculatoare.length===1?'conectat':'conectate'}` : 'Analist pe PC, sincronizat cu telefonul',null,['calculatoareFoaie'])],
+      [ 'av', !!SEC()?.garda && alarmeActive().length>0, rowS(SEC()?.alarme?.some(a=>a.nivel==='critic')?'--neg':'--pos','scut','Paza tranzacțiilor', SEC()?.garda?(alarmeActive().length?avert(`${alarmeActive().length} de verificat`):'activă · analiza doar citește'):'apare după prima analiză nouă',null,['pazaDetalii'])],
+      ['av', false, rowS('--acc','extern','Trading 212', t212M()==='play'?'se deschide prin Magazin Play':'se deschide direct în aplicație',null,['laboratorT212'])],
+      ['av', false, rowS('--acc','descarca','Exportă datele','JSON și CSV: poziții, evoluție, vânzări, dividende, jurnal',null,['exportFoaie'])],
+      ['av', false, rowS('--s4','carte','Drepturi de autor și licență','© Constantin Enache',null,['drepturiAutor'])],
+      ['av', false, rowS('--neg','extern','Deconectează telefonul','șterge seiful de pe acest telefon',null,['deconecteaza'])]])}
     <button class="link copy" data-c="${A('drepturiAutor')}">© 2026${new Date().getFullYear()>2026?'–'+new Date().getFullYear():''} Constantin Enache. Toate drepturile rezervate.</button>`;
   }
   const R = S.repo||'costi1622/analist-date', [own] = R.split('/'), pas = S.pasi||{};
   const PR = PORN();
   const bif = k => `<button class="q" style="width:22px;height:22px;font-size:var(--t2);${pas[k]?'background:var(--pos);color:#fff;border-color:var(--pos)':''}" aria-label="Bifează" data-c="${A('comutaPas',k)}">${pas[k]?'✓':''}</button>`;
   const pasH = (n,k,t,body) => `<div class="card"><div class="row"><span class="lbl">Pasul ${n}</span>${k?bif(k):''}</div><h3 style="margin:4px 0 8px;font-size:var(--t4)">${t}</h3>${body}</div>`;
-  const pc = `<div class="card pz pcc"><div class="pzt">${ic('ecran')}<b>Ai deja Analist pe telefon?</b></div><div class="sub" style="line-height:1.55;margin-top:4px">Conectează acest calculator cu fișierul și codul de pe telefon (Setări → Securitate → Calculatoare). Durează un minut; pașii de mai jos nu mai trebuie.</div><button class="btn" style="margin-top:12px" data-c="${A('conectCalcFoaie')}">Conectează acest calculator</button></div>`;
+  const pc = `<div class="card pz pcc"><div class="pzt">${ic('ecran')}<b>Ai deja Analist pe telefon?</b></div><div class="sub" style="line-height:1.55;margin-top:4px">Conectează acest calculator cu fișierul și codul de pe telefon (Setări → Avansat → Calculatoare). Durează un minut; pașii de mai jos nu mai trebuie.</div><button class="btn" style="margin-top:12px" data-c="${A('conectCalcFoaie')}">Conectează acest calculator</button></div>`;
   return `${ePCdisp()?pc:''}<div class="sec" style="margin-top:8px"><h2>Pornire</h2><span class="sub">~15 minute, o singură dată</span></div>
   <div class="sub" style="margin:0 2px 12px">Aplicația pornește cu datele tale după pasul 3. Fiecare pas e explicat în detaliu în ghidul de pornire.</div>
   ${pasH(1,'repo','Creează repo-ul tău privat',`<div class="sub" style="margin-bottom:12px">Un singur repo, <b class="ink2">privat</b>, numit <b class="ink2">analist-date</b>. În el urci fișierele din kitul de pornire primit de la autor: folderele <b class="ink2">runner</b> și <b class="ink2">.github</b>, plus <b class="ink2">package.json</b>, <b class="ink2">.gitignore</b> și <b class="ink2">LICENSE</b>. Datele tale stau doar aici, criptate.</div>
@@ -6741,7 +6765,7 @@ const CMD = Object.freeze(Object.assign(Object.create(null), {
   adaugaAlerta, stergeAlerta, sincronizeazaProfil, salveazaProfil, planFacut, extrasLunar, salveazaExtrasLunar, glosar, refuzuri, decideETF, comutaPlan, comutaEtfToate, arataVerdict,
   deschideLectie, arataModul, quiz, cautaTermen, deschideSect, gxConcentrare, avErr,
   blocheazaAcum, blocheazaAnim, enterDeblocheaza, setCont, setPerioada, hartaRest, laboratorT212, t212Dom, t212Metoda, drepturiAutor, confirmaOprire, opresteUrgenta, pasiOprire, pornesteDinNou, alarmeVazute, activitateConfirmata, codConfirmat, pazaDetalii, t212Verificat, comutaPrivat, setViz, setSort, setTema, comutaPas,
-  detComuta, detNota, detAd, setFx, sumaPas, setSuma, orizontLive, setOrizont, tintaLive, setTinta, setImpartire, setAnaTab, comutaNout, comutaPastila, sanPlaneta, renuntaProfil, setPensie, setFond, fonduriSetari, pensieFoaie, pensiePorneste, pensieAjusteaza, tinteFoaie, tinteLive, tintaAuto, salveazaTinte, selecteazaOrbitaPlan, alegeLunaRitm, alegeScenariu,
+  detComuta, detNota, detAd, setFx, sumaPas, setSuma, orizontLive, setOrizont, tintaLive, setTinta, setImpartire, setAnaTab, comutaNout, comutaPastila, sanPlaneta, setAvansat, renuntaProfil, setPensie, setFond, fonduriSetari, pensieFoaie, pensiePorneste, pensieAjusteaza, tinteFoaie, tinteLive, tintaAuto, salveazaTinte, selecteazaOrbitaPlan, alegeLunaRitm, alegeScenariu,
   dupaInchidere, inchideSiRedeseneaza, quizAlege, quizUrm, alegeFisier, stergeJConfirmat,
   exportSeif, alegeSeif, arataForta, arataRho, setAnRaport, ghidDU, exportDU,
   deschideLectiePotrivita, arataRecap, raspundeRecap, simulator, verificaInainte, verifRasp, verifGata,

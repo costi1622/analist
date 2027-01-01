@@ -2,8 +2,8 @@
 // Analist, o rulare. O pornește GitHub Actions (vezi ruleaza.js).
 //   MOD=zi        după închiderea bursei US: analiza completă
 //   MOD=intraday  din oră în oră cât e bursa deschisă: doar mișcări mari și praguri de protecție
-import { VERSION, PROFIL, MISCARE_ZI, OCAZII, IMPOZIT, PAZA, TER, COMISION_FX, ACTIUNI_CATALOG, ETF_CATALOG, FONDURI_LARGI } from './config.js';
-import { reperIstoric, curataFond, scaderePiata, referintaZi, costInLei, valoareEtoro, verificariBunSimt, sentimentPiata, verdictCumparare, noteazaJurnal, evalueazaJurnal, rezumatJurnal, simboluriJurnalDeUrmarit, ziConfirmataJurnal, indicators, serie, construiesteSnapshot, schimbari, canon, ETICHETE, fmt, dataRo, ziBucuresti, de, oportunitateIntraday, derivaProfil, xirr, aceleasiDepuneri, evolutieConturi, luniDividende, scorIdee, themeOf, monedaOf, raportAnual, ocaziiPlan, ziRezumat, bazaMiscare, bugetVerificat, planLunar, planExact, sintezaMiscare, luniRitm, istoricRitmInvestitii } from './engine.js';
+import { VERSION, PROFIL, MISCARE_ZI, OCAZII, IMPOZIT, PAZA, TER, COMISION_FX, ACTIUNI_CATALOG, ETF_CATALOG, FONDURI_LARGI, RUDE_REPER, RUDE_USD } from './config.js';
+import { prelungesteReper, reperIstoric, curataFond, scaderePiata, referintaZi, costInLei, valoareEtoro, verificariBunSimt, sentimentPiata, verdictCumparare, noteazaJurnal, evalueazaJurnal, rezumatJurnal, simboluriJurnalDeUrmarit, ziConfirmataJurnal, indicators, serie, construiesteSnapshot, schimbari, canon, ETICHETE, fmt, dataRo, ziBucuresti, de, oportunitateIntraday, derivaProfil, xirr, aceleasiDepuneri, evolutieConturi, luniDividende, scorIdee, themeOf, monedaOf, raportAnual, ocaziiPlan, ziRezumat, bazaMiscare, bugetVerificat, planLunar, planExact, sintezaMiscare, luniRitm, istoricRitmInvestitii } from './engine.js';
 import { etoroInstrumentNames, t212Positions, t212Sumar, etoroPositions, etoroResolve, etoroCandles, fhFundamentale, fhRezultate, paralel,
   bnrAzi, bnrAn, cursLa, cursCumparare, inflatieEurostat, t212Realizat, etoroRealizat, t212Executii, t212Dividende, t212Tranzactii, fluxDinTranzactie, etoroSigle, motiveSigle, t212Instrumente, etoroDrepturi } from './sources.js';
 import { pazaRetea, activitateNoua, alarmeActivitate, scrieEtoro, scopuriScriere } from './paza.js';
@@ -250,18 +250,22 @@ async function ruleazaZi(env, KV, paza) {
 
   // ---- Câștiguri realizate în anul curent (Declarația Unică) ----
   if (!demo) {
-    const an = azi.slice(0, 4), deLa = `${an}-01-01`;
+    const an = azi.slice(0, 4), anT = String(+an - 1), ianuarie = azi.slice(5, 7) === '01';
+    // v0.56: în ianuarie recitim și sfârșitul lui decembrie: o vânzare făcută pe 31, după ultima analiză, ține de anul trecut
+    const deLa = ianuarie ? `${anT}-12-15` : `${an}-01-01`;
     const real = J(await KV.get('realizat'), { an, tranzactii: [] });
     // anul încheiat nu se mai șterge: Declarația Unică pentru el se depune abia până la 25 mai anul următor
     if (real.an !== an) { const arh = J(await KV.get('realizatAni'), {}); arh[real.an] = real.tranzactii; await KV.put('realizatAni', JSON.stringify(arh)); real.an = an; real.tranzactii = []; }
-    const stiute = new Set(real.tranzactii.map(t => t.id));
+    const arhiva = J(await KV.get('realizatAni'), {}), dinAn = (l, a) => l.filter(t => String(t.data).startsWith(a));
+    const inArhiva = l => { const x = dinAn(l, anT); if (!x.length) return; const id = new Set(x.map(t => t.id)); arhiva[anT] = [...(arhiva[anT] || []).filter(t => !id.has(t.id)), ...x]; };
+    const stiute = new Set([...real.tranzactii, ...(arhiva[anT] || [])].map(t => t.id));
     if (env.T212_KEY) {
-      try { real.tranzactii.push(...await t212Realizat(env, deLa, stiute)); }
+      try { const l = await t212Realizat(env, deLa, stiute); real.tranzactii.push(...dinAn(l, an)); inArhiva(l); }
       catch (e) { erori.push(`Istoric Trading 212: ${e.message}${COD(e.message) === 403 ? ' (bifează la cheie și History, și History - Orders)' : ''}`); }
     }
     if (env.ETORO_USER_KEY) {
       try {
-        const bnr = await bnrAn(an);
+        const bnr = await bnrPeAni(KV, [String(+an - 1), an], azi); // v0.56: și anul trecut: la început de ianuarie, ultimul curs e din decembrie
         const inchise = await etoroRealizat(env, deLa, bnr);
         // v0.54: numele companiei la pozițiile închise (istoricul eToro dă doar numărul instrumentului); se cer o singură dată
         try {
@@ -270,11 +274,11 @@ async function ruleazaZi(env, KV, paza) {
           if (lipsa.length) await KV.put('etoroNume', JSON.stringify(nume));
           for (const t of inchise) if (nume[t.instrumentId]) t.symbol = nume[t.instrumentId];
         } catch (e) { tacut('numele pozițiilor închise eToro', e); }
-        real.tranzactii = [...real.tranzactii.filter(t => t.broker !== 'eToro'), ...inchise];
+        real.tranzactii = [...real.tranzactii.filter(t => t.broker !== 'eToro'), ...dinAn(inchise, an)]; inArhiva(inchise);
       } catch (e) { erori.push(`Istoric eToro: ${e.message}`); }
     }
     await KV.put('realizat', JSON.stringify(real));
-    const arhiva = J(await KV.get('realizatAni'), {});
+    if (ianuarie) await KV.put('realizatAni', JSON.stringify(arhiva));
     const aniValuta = [real.tranzactii,...Object.values(arhiva)].flat()
       .filter(t=>t.broker==='Trading 212' && t.moneda && t.moneda!=='RON').map(t=>t.data.slice(0,4));
     const conversie = aniValuta.length ? await bnrPeAni(KV,[...aniValuta,...aniValuta.map(a=>String(+a-1))],azi) : {};
@@ -495,8 +499,13 @@ async function bnrPeAni(KV, ani, azi, lipsa = null) {
   for (const an of [...new Set(ani)].sort()) {
     const k = `bnr:${an}`, vechi = an < azi.slice(0, 4) ? J(await KV.get(k), null) : null;
     if (vechi && Object.keys(vechi).length) { Object.assign(z, vechi); continue; }
-    try { const r = await bnrAn(an); Object.assign(z, r); if (an < azi.slice(0, 4)) await KV.put(k, JSON.stringify(r)); }
-    catch (e) { if (lipsa) lipsa.push({ an, motiv: e.message }); /* fără cursul anului: comparația rămâne incompletă */ }
+    const curent = an === azi.slice(0, 4);
+    try { const r = await bnrAn(an); Object.assign(z, r); await KV.put(curent ? 'bnrCurent' : k, JSON.stringify(curent ? { an, z: r } : r)); }
+    catch (e) {
+      // v0.56: dacă BNR nu răspunde, anul curent vine din ultima citire reușită. Până pe 10 ianuarie fișierul anului nou poate să nu existe încă
+      // (primul curs apare în prima zi bancară): e normal, se folosesc ultimele cursuri din decembrie.
+      if (curent) { const c = J(await KV.get('bnrCurent'), null); if (c?.an === an && Object.keys(c.z || {}).length) { Object.assign(z, c.z); continue; } if (azi.slice(5) <= '01-10') continue; }
+      if (lipsa) lipsa.push({ an, motiv: e.message }); /* fără cursul anului: comparația rămâne incompletă */ }
   }
   return z;
 }
@@ -562,7 +571,7 @@ async function banii(env, KV, snap, positions, fx, azi, erori, market = {}) {
   const aniNec = [...ex.lista, ...div.lista, ...et.flatMap(p => p.loturi || [])].map(x => String(x.data).slice(0, 4)).filter(a => /^\d{4}$/.test(a));
   // v0.43: și anul dinaintea celui mai vechi lot (o cumpărare din 1–2 ianuarie ia cursul din ultima zi a anului trecut)
   const aniLipsa = [], primAn = aniNec.length ? String(Math.min(...aniNec.map(Number)) - 1) : null;
-  const bnr = await bnrPeAni(KV, [...aniNec, ...(primAn ? [primAn] : []), azi.slice(0, 4)], azi, aniLipsa);
+  const bnr = await bnrPeAni(KV, [...aniNec, ...(primAn ? [primAn] : []), String(+azi.slice(0, 4) - 1), azi.slice(0, 4)], azi, aniLipsa);
   const incasari = div.lista.map(d=>{
     const moneda = d.moneda || (contT212Ron || (executiiRON.length && executiiRON.length===ex.lista.length) ? 'RON' : null);
     const curs = moneda==='RON' ? 1 : moneda ? cursLa(bnr,d.data,moneda) : null;
@@ -653,10 +662,28 @@ async function banii(env, KV, snap, positions, fx, azi, erori, market = {}) {
     const s = market[REP]?.serie; // completează cu zilele noi
     if (s?.d?.length) { const m = new Map(ist.d.map((d, i) => [d, ist.c[i]])); s.d.forEach((d, i) => d && m.set(d, s.c[i])); const k = [...m.keys()].sort(); ist.d = k; ist.c = k.map(d => m.get(d)); }
     if (ist.d.length) await KV.put(kIst, JSON.stringify(ist));
+    // v0.55: istoric scurt la eToro: îl prelungim o singură dată cu un fond apropiat (marcat ca estimare); dacă nu reușește, încearcă iar peste 7 zile
+    const tinta = `${+azi.slice(0, 4) - 2}-01-15`, ani2 = [1, 2].map(k => String(+azi.slice(0, 4) - k));
+    const curs2 = { ...await bnrPeAni(KV, ani2.filter(a => !Object.keys(bnr).some(d => d.startsWith(a))), azi), ...bnr };
+    if (ist.d.length && ist.d[0] > tinta && !ist.estimat && env.ETORO_USER_KEY && Date.now() - (ist.incercat || 0) > 7 * 864e5) {
+      ist.incercat = Date.now(); let bun = null;
+      for (const r of RUDE_REPER[REP] || []) {
+        try {
+          const rid = await etoroResolve(env, r, KV); if (!rid) continue;
+          const alt = { d: [], c: [] };
+          for (const x of await etoroCandles(env, rid, 1000)) { const d = String(x.t).slice(0, 10); let c = x.c;
+            if (RUDE_USD.includes(r)) { const u = cursLa(curs2, d, 'USD'), e = cursLa(curs2, d, 'EUR'); if (!(u > 0 && e > 0)) continue; c = c * u / e; }
+            alt.d.push(d); alt.c.push(c); }
+          const x = prelungesteReper(ist, alt); if (x && (!bun || x.d[0] < bun.d[0])) bun = { ...x, dupa: r };
+          if (bun && bun.d[0] <= tinta) break;
+        } catch (e) { tacut(`istoricul ${r}`, e); }
+      }
+      if (bun) { ist.d = bun.d; ist.c = bun.c; ist.estimat = { pana: bun.pana, dupa: bun.dupa }; }
+      await KV.put(kIst, JSON.stringify(ist));
+    }
     // v0.54: reperul în lei, zi cu zi, pentru comparația cu toate depunerile (cursurile anilor încheiați sunt deja păstrate)
-    { const ani = [...new Set(ist.d.slice(-800).map(d => d.slice(0, 4)))].filter(a => a < azi.slice(0, 4) && !Object.keys(bnr).some(d => d.startsWith(a))), curs2 = { ...(ani.length ? await bnrPeAni(KV, ani, azi) : {}), ...bnr };
-      const r = reperIstoric(ist, d => cursLa(curs2, d, 'EUR') || (d >= azi ? fx.EUR : null)); if (r) snap.reperIst = { nume: REP, ...r }; }
-    const pretLa = d => { if (!ist.d.length || d < ist.d[0]) return null; let i = ist.d.length - 1; while (i > 0 && ist.d[i] > d) i--; const e = cursLa(bnr, d, 'EUR') || (d >= azi ? fx.EUR : null); return e ? ist.c[i] * e : null; };
+    { const r = reperIstoric(ist, d => cursLa(curs2, d, 'EUR') || (d >= azi ? fx.EUR : null)); if (r) snap.reperIst = { nume: REP, ...r, ...(ist.estimat ? { estimat: ist.estimat } : {}) }; }
+    const pretLa = d => { if (!ist.d.length || d < ist.d[0]) return null; let i = ist.d.length - 1; while (i > 0 && ist.d[i] > d) i--; const e = cursLa(curs2, d, 'EUR') || (d >= azi ? fx.EUR : null); return e ? ist.c[i] * e : null; };
     vw = aceleasiDepuneri(flux, pretLa, azi);
   } catch (e) { erori.push(`Comparația cu reperul: ${e.message}`); }
   // evoluția fiecărui cont, pentru graficul de pe Acasă (Ambele / Trading 212 / eToro), chiar și fără istoric salvat

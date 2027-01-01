@@ -2649,3 +2649,15 @@ html.fx-redus .pov-luni i{animation:none}
 .urm-p{display:flex;gap:12px;align-items:center;padding-top:12px;margin-top:4px;border-top:1px solid var(--line);font-size:var(--t2);color:var(--ink2)}.urm-p .ico{width:20px;height:20px;stroke:var(--acc);flex:none}
 .ps-real{line-height:1.5}
 #v .cel-pagehead.cel-news .cel-intro,#v .cel-pagehead.cel-study .cel-intro{color:#e6ebf8!important}
+
+/* v0.88: Setări scurte, o singură lecție sus, pasul concret la Sănătate */
+.setav{margin-top:24px}#setav .ch .ico{transition:transform var(--v2) var(--ease)}#setav[aria-expanded=true] .ch .ico{transform:rotate(90deg)}#setav[aria-expanded=true]{border-bottom:1px solid var(--line)}
+.lsus{display:grid;gap:8px;justify-items:start;padding:24px 20px!important}.lsus h2{margin:0;font-size:var(--t4);line-height:1.2;text-wrap:balance}.lsus p{margin:0;font-size:var(--t3);line-height:1.5;color:var(--ink2);max-width:46ch}.lsus .btn{width:auto;margin:8px 0 0;padding-inline:24px}
+.san-pas{display:block;font-size:var(--t2);line-height:1.5;color:var(--ink)!important}.san-pas.ok{color:var(--mut)!important}
+#v .sorbt .san-pas{padding-top:8px;margin-top:4px;border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}#v .sorbt .san-pas b{display:inline;font-size:inherit}
+.sorbt .btn,.san-l .btn{width:auto;align-self:flex-start;margin:8px 0 0}.san-l{margin-top:6px}
+#v .sorbt .btn{background:#1d2742!important;color:#f1f3ff!important;border:1px solid #b5c3fa40!important}
+#v .card.lsus{background:linear-gradient(120deg,color-mix(in srgb,var(--acc) 16%,var(--panel)),var(--panel) 70%)!important;border:1px solid var(--line)!important}#v .lsus h2{font-family:var(--display);font-weight:500}
+/* cardul Sănătății rămâne închis la culoare pe orice temă: culorile stărilor sunt cele de pe fundal închis */
+#v .sorb{--pos:#6ee7b7;--neg:#ff9aa8;--warn:#f3c98f;--acc:#aab6ff}
+#v .atabs button.on .ico{stroke:currentColor}#v .atabs button.on .ico .s{fill:currentColor}

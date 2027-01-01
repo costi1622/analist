@@ -41,7 +41,7 @@ try {
   ok = ce === 'raport'
     ? await notificaOdata(env, store, `raport:${azi}`, 'Raportul de dimineață e gata',
       `Știrile despre companiile tale și ce înseamnă pentru semnale.${n ? ` ${n === 1 ? 'Un semnal de citit' : n + ' semnale de citit'}.` : ''} Durează două minute.`, 3, '#raport')
-    : await notificaOdata(env, store, `esec:${azi}`, 'Analiza n-a rulat azi', 'Deschide Analist → Setări → Verificarea pornirii pentru detalii.', 4, '#setari');
+    : await notificaOdata(env, store, `esec:${azi}`, 'Analiza n-a rulat azi', 'Deschide Analist → Setări → Avansat → Verificarea pornirii pentru detalii.', 4, '#setari');
 } finally { elibereaza(); }
 fs.writeFileSync(path.join(DIR, 'cache.enc'), await cripteaza(cheie, JSON.stringify(cache)));
 if (jurnalSchimbat) fs.writeFileSync(path.join(DIR, 'notificari.enc'), await cripteaza(cheie, jurnal));

@@ -1,6 +1,6 @@
 // © 2026 Constantin Enache. Toate drepturile rezervate. Fără licență: vezi LICENSE.
 // Configurarea analistului. Tot ce e „părere” stă aici, nu în cod.
-export const VERSION = '0.54.0';
+export const VERSION = '0.56.0';
 
 // ---------- Profilul tău ----------
 // Strategie „nucleu + sateliți”: nucleul e ETF-ul global, sateliții sunt acțiunile alese de tine.
@@ -37,6 +37,9 @@ export const SCENARII = { prudent: 3, mediu: 6, bun: 9 };
 // lung și cât scoți pe an din capital la pensie (regula de 4%, din istoricul american; orientativă, nu o garanție).
 export const PENSIE = { tinta: 3000, crestere: 3, inflatie: 3, retragere: 4, rate: { jos: 4, mediu: 6, sus: 8 } };
 // v0.82: indicele cu care te compari (reperul) și fondul de bază al portofoliului se aleg din aplicație, din lista asta.
+// v0.55: cu ce se prelungește în urmă un reper cu istoric scurt, în ordinea preferinței. VT și SPY sunt fonduri americane, în dolari.
+export const RUDE_REPER = { VWCE: ['EUNL', 'XDWD', 'VT'], EUNL: ['XDWD', 'VT'], XDWD: ['EUNL', 'VT'], SXR8: ['SPY'] };
+export const RUDE_USD = ['VT', 'SPY'];
 export const FONDURI_LARGI = ['VWCE', 'EUNL', 'XDWD', 'SXR8'];
 // v0.82: pragurile de scădere a pieței (%, față de maxim) la care ești anunțat. Se anunță o dată pe prag; se resetează când
 // prețul revine la cel mult 5% sub maxim.

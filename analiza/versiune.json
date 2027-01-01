@@ -1,12 +1,12 @@
 {
- "versiune": "0.54.0",
+ "versiune": "0.56.0",
  "fisiere": {
-  "runner/analiza.js": "680994cba6ee5ef24a759c784792c1cb7056d1108eaff2b5a6a088c2f69c5a7e",
-  "runner/anunta.js": "10f48bba7dbda5b1c0db0fccbba54f377227708c7ab29be1ff73baa7b1ce0f26",
-  "runner/config.js": "81d87325c33bb06b33bc1a9878be4436290f3bb78e8573094da3e2a211afddb7",
+  "runner/analiza.js": "68573321a80a505aaf152658df9b300d9906bab52ae5a11a73ee0c94446e59bf",
+  "runner/anunta.js": "5f4092de0513248c7a4b25ceb985a954ed674cb4335e138516fc49cd03870e4c",
+  "runner/config.js": "de381d195a03611878a595d5887b5900a8e22de8143e7207ff385a4feff867b5",
   "runner/cripteaza-raport.js": "e35b232a888c02ed6815d7d8eb58e5bfd463325e366d58d2cb07d562158d8ff7",
   "runner/demo.js": "67ee40706017c44b121d22fe3f2055108110099632807988c6cc89fdedb3c3b9",
-  "runner/engine.js": "b5f48979d55fe9bdefdc0c4ca7462c6c0d70d27fc9992fca2f465fe6d17d6b98",
+  "runner/engine.js": "3223732823fb8f0c370910c3c7ba953bb0eef4077cfd208d6f4ef67a17f13536",
   "runner/fcm.js": "90f5017d2e25a12c37cfb65642ee1d33241df9293d7f974d2a2ae7b034d0437f",
   "runner/inflatie.js": "105d6c702d9e2fb7209de40178ebdfd48d6a88590403c81515ec69f3a9d19690",
   "runner/notificari.js": "c7db9ce12dac8acc43e8d262cac6a99461a52ee69e52ff4c92c0a9703004fb62",

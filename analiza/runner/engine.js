@@ -729,6 +729,16 @@ export function locInPlafoane(p, total, teme, profil) {
   const pozitie = incap(p.valueRON || 0, profil.maxActiune), sector = incap((teme?.[p.tema] || 0) / 100 * total, profil.maxTema);
   return { pozitie, sector, lei: Math.min(pozitie, sector), limita: pozitie <= sector ? 'pozitie' : 'sector' };
 }
+// v0.55: un reper cu istoric scurt la eToro se prelungește în urmă cu un fond apropiat: evoluția lui, așezată pe primul preț real al reperului.
+// alt: { d, c } în aceeași monedă ca reperul. Prețurile reale nu se ating; întoarce și ziua până la care totul e estimat.
+export function prelungesteReper(ist, alt) {
+  const t0 = ist?.d?.[0]; if (!t0 || !(ist.c[0] > 0) || !alt?.d?.length) return null;
+  let k = -1; for (let i = 0; i < alt.d.length && alt.d[i] <= t0; i++) if (alt.c[i] > 0) k = i;
+  if (k < 1 || (Date.parse(t0) - Date.parse(alt.d[k])) / 864e5 > 7) return null; // fără o zi comună apropiată nu știm cum le potrivim
+  const f = ist.c[0] / alt.c[k], d = [], c = [];
+  for (let i = 0; i <= k; i++) if (alt.d[i] < t0 && alt.c[i] > 0) { d.push(alt.d[i]); c.push(+(alt.c[i] * f).toFixed(4)); }
+  return d.length ? { d: d.concat(ist.d), c: c.concat(ist.c), pana: t0 } : null;
+}
 // v0.54: prețul reperului în lei, zi cu zi, pe ultimele n zile de bursă. Aplicația pune în el depunerile tale, fiecare în ziua ei.
 export function reperIstoric(ist, cursEUR, n = 800) {
   const d = [], p = [], k0 = Math.max(0, (ist?.d?.length || 0) - n);
